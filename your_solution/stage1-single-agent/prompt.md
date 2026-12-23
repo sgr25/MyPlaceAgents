@@ -1,7 +1,7 @@
 # שלב 1: הסוכן היחיד
 
 ## באיזה כלי ומודל בניתם
-Python עם `google-genai` (קריאה אחת ל-Gemini, בלי כלים ובלי framework). בוקש `gemini-3.7-flash`, ובפועל ענה `gemini-3.8-flash`. הקוד: `../yourProjectCode/stage1_baseline.py`.
+Python עם `google-genai` (קריאה אחת ל-Gemini, בלי כלים ובלי framework). בריצות ביקש הקוד `gemini-3.7-flash` (כך רשום ב-`settings.json`) וענה `gemini-3.8-flash`. לאחר מכן עודכן `MODEL` בקוד ל-`gemini-3.8-flash`. הקוד: `../yourProjectCode/stage1_baseline.py`.
 
 ## הפרומפט המלא של הסוכן
 המקומות בסוגריים מסולסלים מוחלפים בתוכן המלא של קובצי האתגר (`instructions_and_data/`), בלי שינוי.

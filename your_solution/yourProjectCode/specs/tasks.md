@@ -34,3 +34,4 @@ Execute tasks strictly in order. For every logic module, follow **Red -> Green -
 ## Milestone 5: Hardening, Documentation & Submission Gate
 - [ ] **T5.1 — READMEs & Prompt Synchronization:** Write `yourProjectCode/README.md`, replace root `README.md`, verify 1:1 sync between `prompts/*.txt` and `stage1..stage4/*.md`.
 - [ ] **T5.2 — Final Cleanliness & Automated Verification Gate:** Delete temporary files, run `pytest -v` (100% green), run `validate.py` (exit `0`), verify clean `git status`.
+  - Reminder: before the final submission, move `AGENTS.md` from the repo root to `your_solution/yourProjectCode/AGENTS.md` (submission rule: everything submitted lives under `your_solution/`, except the root `README.md`). It stays in the root until then so it keeps loading automatically.
