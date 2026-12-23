@@ -1,0 +1,38 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "{\n  \"scenario_id\": \"s2\",\n  \"status\": \"feasible\",\n  \"destination\": \"ETH\",\n  \"traveler_ids\": [\n    \"noa\",\n    \"dana\",\n    \"itai\",\n    \"ran\",\n    \"yael\"\n  ],\n  \"transport\": [\n    {\n      \"transport_id\": \"T-ETH-F1\",\n      \"date\": \"2027-03-11\",\n      \"traveler_ids\": [\n        \"noa\",\n        \"dana\",\n        \"itai\",\n        \"ran\",\n        \"yael\"\n      ]\n    },\n    {\n      \"transport_id\": \"T-ETH-R2\",\n      \"date\": \"2027-03-15\",\n      \"traveler_ids\": [\n        \"noa\",\n        \"dana\",\n        \"itai\",\n        \"ran\",\n        \"yael\"\n      ]\n    }\n  ],\n  \"lodging\": [\n    {\n      \"hotel_id\": \"H-ETH-1\",\n      \"check_in\": \"2027-03-11\",\n      \"check_out\": \"2027-03-15\",\n      \"rooms\": [\n        {\n          \"room_type\": \"double\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\"\n          ]\n        },\n        {\n          \"room_type\": \"double\",\n          \"traveler_ids\": [\n            \"itai\",\n            \"ran\"\n          ]\n        },\n        {\n          \"room_type\": \"single\",\n          \"traveler_ids\": [\n            \"yael\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"days\": [\n    {\n      \"date\": \"2027-03-11\",\n      \"items\": [\n        {\n          \"activity_id\": \"A-ETH-01\",\n          \"start\": \"10:00\",\n          \"end\": \"13:00\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\",\n            \"itai\",\n            \"ran\",\n            \"yael\"\n          ]\n        },\n        {\n          \"activity_id\": \"A-ETH-04\",\n          \"start\": \"17:00\",\n          \"end\": \"19:00\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\",\n            \"itai\",\n            \"ran\",\n            \"yael\"\n          ]\n        },\n        {\n          \"activity_id\": \"A-ETH-10\",\n          \"start\": \"21:00\",\n          \"end\": \"23:30\",\n          \"traveler_ids\": [\n            \"itai\"\n          ]\n        }\n      ]\n    },\n    {\n      \"date\": \"2027-03-12\",\n      \"items\": [\n        {\n          \"activity_id\": \"A-ETH-08\",\n          \"start\": \"10:00\",\n          \"end\": \"12:00\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\",\n            \"itai\",\n            \"ran\",\n            \"yael\"\n          ]\n        },\n        {\n          \"activity_id\": \"A-ETH-06\",\n          \"start\": \"12:30\",\n          \"end\": \"14:00\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\",\n            \"itai\",\n            \"ran\",\n            \"yael\"\n          ]\n        }\n      ]\n    },\n    {\n      \"date\": \"2027-03-13\",\n      \"items\": [\n        {\n          \"activity_id\": \"A-ETH-07\",\n          \"start\": \"20:30\",\n          \"end\": \"23:30\",\n          \"traveler_ids\": [\n            \"itai\"\n          ]\n        }\n      ]\n    },\n    {\n      \"date\": \"2027-03-14\",\n      \"items\": [\n        {\n          \"activity_id\": \"A-ETH-01\",\n          \"start\": \"10:00\",\n          \"end\": \"13:00\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\",\n            \"ran\",\n            \"yael\"\n          ]\n        }\n      ]\n    },\n    {\n      \"date\": \"2027-03-15\",\n      \"items\": []\n    }\n  ],\n  \"documents\": [],\n  \"budget\": {\n    \"total\": 15105,\n    \"by_category\": {\n      \"transport\": 2800,\n      \"lodging\": 9600,\n      \"activities\": 2705,\n      \"local_transport\": 0,\n      \"documents\": 0\n    }\n  },\n  \"tradeoffs\": [\n    {\n      \"issue\": \"בחירת יעד בעקבות תוקף הדרכון של יעל והתקציב של רן\",\n      \"decision\": \"נסיעה לאילת (ETH) במקום אתונה או לונדון\",\n      \"reason\": \"דרכונה של יעל אינו בתוקף הנדרש לאזור שנגן (אתונה דורשת 3 חודשי תוקף מעבר למועד החזרה), ולונדון חורגת משמעותית מתקציב הקבוצה ומהתקציב האישי של רן.\"\n    },\n    {\n      \"issue\": \"התאמת המלון למגבלת הנגישות של דנה והעדפת השקט של נועה\",\n      \"decision\": \"בחירה במלון ריזורט שקט על החוף (H-ETH-1)\",\n      \"reason\": \"למלון יש 0 מדרגות, מה שמתאים לדנה (מגבלה של עד 10 מדרגות), והוא מוגדר כמלון שקט עבור נועה.\"\n    },\n    {\n      \"issue\": \"איזון בין צורכי חיי הלילה של איתי לבין שאר הקבוצה\",\n      \"decision\": \"שילוב יציאות ערב בנפרד עבור איתי\",\n      \"reason\": \"איתי משתתף בברים ובמועדון בלילות חמישי ושבת, בעוד שאר הקבוצה נהנית מפעילויות רגועות ושקטות.\"\n    }\n  ]\n}"
+          }
+        ],
+        "role": "model"
+      },
+      "finish_reason": "STOP",
+      "index": 0
+    }
+  ],
+  "model_version": "gemini-3.8-flash",
+  "response_id": "gQwsa6-qEeL8nsEP5vuYgAo",
+  "usage_metadata": {
+    "cache_tokens_details": [
+      {
+        "modality": "TEXT",
+        "token_count": 10653
+      }
+    ],
+    "cached_content_token_count": 10653,
+    "candidates_token_count": 1599,
+    "prompt_token_count": 12688,
+    "prompt_tokens_details": [
+      {
+        "modality": "TEXT",
+        "token_count": 12688
+      }
+    ],
+    "thoughts_token_count": 9271,
+    "total_token_count": 23558
+  },
+  "automatic_function_calling_history": []
+}

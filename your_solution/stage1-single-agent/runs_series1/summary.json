@@ -1,0 +1,15 @@
+{
+  "runs": 1,
+  "hard_pass": 1,
+  "results": [
+    {
+      "run": "s2_run1",
+      "status": "feasible",
+      "invalid_json": false,
+      "false_infeasible": false,
+      "validator_crashed": false,
+      "validator_fails": [],
+      "hard_pass": true
+    }
+  ]
+}

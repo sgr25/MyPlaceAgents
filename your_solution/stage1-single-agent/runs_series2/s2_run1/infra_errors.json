@@ -1,0 +1,18 @@
+[
+  {
+    "at": "2026-12-23T17:39:43.502798+00:00",
+    "error": "504 504 DEADLINE_EXCEEDED. {'error': {'code': 504, 'message': 'Deadline expired before operation could complete.', 'status': 'DEADLINE_EXCEEDED'}}"
+  },
+  {
+    "at": "2026-12-23T17:40:15.854673+00:00",
+    "error": "503 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+  },
+  {
+    "at": "2026-12-23T17:41:20.516910+00:00",
+    "error": "503 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+  },
+  {
+    "at": "2026-12-23T17:43:23.734470+00:00",
+    "error": "503 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+  }
+]

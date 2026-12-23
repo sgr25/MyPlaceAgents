@@ -1,0 +1,38 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "{\n  \"scenario_id\": \"s2\",\n  \"status\": \"feasible\",\n  \"destination\": \"ETH\",\n  \"traveler_ids\": [\n    \"noa\",\n    \"dana\",\n    \"itai\",\n    \"ran\",\n    \"yael\"\n  ],\n  \"transport\": [\n    {\n      \"transport_id\": \"T-ETH-F1\",\n      \"date\": \"2027-03-11\",\n      \"traveler_ids\": [\n        \"noa\",\n        \"dana\",\n        \"itai\",\n        \"ran\",\n        \"yael\"\n      ]\n    },\n    {\n      \"transport_id\": \"T-ETH-R2\",\n      \"date\": \"2027-03-15\",\n      \"traveler_ids\": [\n        \"noa\",\n        \"dana\",\n        \"itai\",\n        \"ran\",\n        \"yael\"\n      ]\n    }\n  ],\n  \"lodging\": [\n    {\n      \"hotel_id\": \"H-ETH-1\",\n      \"check_in\": \"2027-03-11\",\n      \"check_out\": \"2027-03-15\",\n      \"rooms\": [\n        {\n          \"room_type\": \"double\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\"\n          ]\n        },\n        {\n          \"room_type\": \"double\",\n          \"traveler_ids\": [\n            \"itai\",\n            \"ran\"\n          ]\n        },\n        {\n          \"room_type\": \"single\",\n          \"traveler_ids\": [\n            \"yael\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"documents\": [],\n  \"days\": [\n    {\n      \"date\": \"2027-03-11\",\n      \"items\": [\n        {\n          \"activity_id\": \"A-ETH-04\",\n          \"start\": \"17:00\",\n          \"end\": \"19:00\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\",\n            \"itai\",\n            \"ran\",\n            \"yael\"\n          ]\n        },\n        {\n          \"activity_id\": \"A-ETH-06\",\n          \"start\": \"19:30\",\n          \"end\": \"21:00\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\",\n            \"itai\",\n            \"ran\",\n            \"yael\"\n          ]\n        }\n      ]\n    },\n    {\n      \"date\": \"2027-03-12\",\n      \"items\": [\n        {\n          \"activity_id\": \"A-ETH-08\",\n          \"start\": \"10:30\",\n          \"end\": \"12:30\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\",\n            \"itai\",\n            \"ran\",\n            \"yael\"\n          ]\n        }\n      ]\n    },\n    {\n      \"date\": \"2027-03-13\",\n      \"items\": [\n        {\n          \"activity_id\": \"A-ETH-01\",\n          \"start\": \"10:00\",\n          \"end\": \"13:00\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\",\n            \"itai\",\n            \"ran\",\n            \"yael\"\n          ]\n        },\n        {\n          \"activity_id\": \"A-ETH-07\",\n          \"start\": \"20:30\",\n          \"end\": \"23:30\",\n          \"traveler_ids\": [\n            \"itai\"\n          ]\n        }\n      ]\n    },\n    {\n      \"date\": \"2027-03-14\",\n      \"items\": []\n    },\n    {\n      \"date\": \"2027-03-15\",\n      \"items\": []\n    }\n  ],\n  \"budget\": {\n    \"total\": 14815,\n    \"by_category\": {\n      \"transport\": 2800,\n      \"lodging\": 9600,\n      \"activities\": 2415,\n      \"documents\": 0,\n      \"local_transport\": 0\n    }\n  },\n  \"tradeoffs\": [\n    {\n      \"issue\": \"בחירת יעד בעקבות תוקף דרכון ומגבלות תקציב\",\n      \"decision\": \"נבחרה אילת (ETH) על פני אתונה (ATH) ולונדון (LON)\",\n      \"reason\": \"דרכונה של יעל פג במאי 2027 ואינו עומד בכלל שנגן של אתונה (דרושים 3 חודשים לאחר היציאה). בנוסף, לונדון חורגת משמעותית מתקציב הקבוצה (מעל 21,000 ש\\\"ח) ומתקרת התקציב של רן. אילת מותרת על פי התרחיש ומאפשרת טיול מלא לכולם במסגרת התקציב.\"\n    },\n    {\n      \"issue\": \"העדפת שקט של נועה מול בילוי לילי של איתי\",\n      \"decision\": \"לינה במלון השקט H-ETH-1 ויציאה עצמאית של איתי למועדון בשבת בערב\",\n      \"reason\": \"מלון ים סוף מציע שקט ורוגע עבור נועה ומפלס קרקע ללא מדרגות עבור דנה, בעוד איתי משתתף במועדון אלמוג הפתוח בשבת בערב מבלי להפר את שלוות שאר המטיילים.\"\n    },\n    {\n      \"issue\": \"מגבלת מדרגות של דנה ומגבלה תזונתית של איתי\",\n      \"decision\": \"בחירת אתרים עם עד 8 מדרגות וארוחה במסעדה הצמחונית \\\"הפרדס\\\"\",\n      \"reason\": \"דנה מוגבלת לעד 10 מדרגות ולכן נמנענו ממקומות עם מדרגות מרובות (כגון המצפה התת-ימי ואכסניית הר). איתי צמחוני ולכן הארוחה המשותפת נקבעה במסעדה צמחונית מתאימה.\"\n    }\n  ]\n}"
+          }
+        ],
+        "role": "model"
+      },
+      "finish_reason": "STOP",
+      "index": 0
+    }
+  ],
+  "model_version": "gemini-3.8-flash",
+  "response_id": "egosa_-1A9_CvdIP56LKmA8",
+  "usage_metadata": {
+    "cache_tokens_details": [
+      {
+        "modality": "TEXT",
+        "token_count": 10648
+      }
+    ],
+    "cached_content_token_count": 10648,
+    "candidates_token_count": 1582,
+    "prompt_token_count": 12688,
+    "prompt_tokens_details": [
+      {
+        "modality": "TEXT",
+        "token_count": 12688
+      }
+    ],
+    "thoughts_token_count": 14429,
+    "total_token_count": 28699
+  },
+  "automatic_function_calling_history": []
+}

@@ -1,0 +1,53 @@
+{
+  "runs": 5,
+  "hard_pass": 4,
+  "results": [
+    {
+      "run": "s2_run1",
+      "status": "feasible",
+      "invalid_json": false,
+      "false_infeasible": false,
+      "validator_crashed": false,
+      "validator_fails": [],
+      "hard_pass": true
+    },
+    {
+      "run": "s2_run2",
+      "status": "feasible",
+      "invalid_json": false,
+      "false_infeasible": false,
+      "validator_crashed": false,
+      "validator_fails": [
+        "budget: הסכום ב-budget.total (14755) שונה מהחישוב לפי החבילה (14605)"
+      ],
+      "hard_pass": false
+    },
+    {
+      "run": "s2_run3",
+      "status": "feasible",
+      "invalid_json": false,
+      "false_infeasible": false,
+      "validator_crashed": false,
+      "validator_fails": [],
+      "hard_pass": true
+    },
+    {
+      "run": "s3_run1",
+      "status": "feasible",
+      "invalid_json": false,
+      "false_infeasible": false,
+      "validator_crashed": false,
+      "validator_fails": [],
+      "hard_pass": true
+    },
+    {
+      "run": "s3_run2",
+      "status": "feasible",
+      "invalid_json": false,
+      "false_infeasible": false,
+      "validator_crashed": false,
+      "validator_fails": [],
+      "hard_pass": true
+    }
+  ]
+}

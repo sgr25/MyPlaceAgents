@@ -1,0 +1,38 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {
+            "text": "{\n  \"scenario_id\": \"s2\",\n  \"status\": \"feasible\",\n  \"destination\": \"ETH\",\n  \"traveler_ids\": [\n    \"noa\",\n    \"dana\",\n    \"itai\",\n    \"ran\",\n    \"yael\"\n  ],\n  \"transport\": [\n    {\n      \"transport_id\": \"T-ETH-F1\",\n      \"date\": \"2027-03-11\",\n      \"traveler_ids\": [\n        \"noa\",\n        \"dana\",\n        \"itai\",\n        \"ran\",\n        \"yael\"\n      ]\n    },\n    {\n      \"transport_id\": \"T-ETH-R1\",\n      \"date\": \"2027-03-15\",\n      \"traveler_ids\": [\n        \"noa\",\n        \"dana\",\n        \"itai\",\n        \"ran\",\n        \"yael\"\n      ]\n    }\n  ],\n  \"lodging\": [\n    {\n      \"hotel_id\": \"H-ETH-1\",\n      \"check_in\": \"2027-03-11\",\n      \"check_out\": \"2027-03-15\",\n      \"rooms\": [\n        {\n          \"room_type\": \"double\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\"\n          ]\n        },\n        {\n          \"room_type\": \"double\",\n          \"traveler_ids\": [\n            \"itai\",\n            \"ran\"\n          ]\n        },\n        {\n          \"room_type\": \"single\",\n          \"traveler_ids\": [\n            \"yael\"\n          ]\n        }\n      ]\n    }\n  ],\n  \"days\": [\n    {\n      \"date\": \"2027-03-11\",\n      \"items\": [\n        {\n          \"activity_id\": \"A-ETH-04\",\n          \"start\": \"17:00\",\n          \"end\": \"19:00\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\",\n            \"itai\",\n            \"ran\",\n            \"yael\"\n          ]\n        },\n        {\n          \"activity_id\": \"A-ETH-07\",\n          \"start\": \"20:30\",\n          \"end\": \"23:30\",\n          \"traveler_ids\": [\n            \"itai\"\n          ]\n        }\n      ]\n    },\n    {\n      \"date\": \"2027-03-12\",\n      \"items\": [\n        {\n          \"activity_id\": \"A-ETH-06\",\n          \"start\": \"12:00\",\n          \"end\": \"13:30\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\",\n            \"itai\",\n            \"ran\",\n            \"yael\"\n          ]\n        }\n      ]\n    },\n    {\n      \"date\": \"2027-03-13\",\n      \"items\": [\n        {\n          \"activity_id\": \"A-ETH-01\",\n          \"start\": \"10:00\",\n          \"end\": \"13:00\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\",\n            \"itai\",\n            \"ran\",\n            \"yael\"\n          ]\n        },\n        {\n          \"activity_id\": \"A-ETH-10\",\n          \"start\": \"21:00\",\n          \"end\": \"23:30\",\n          \"traveler_ids\": [\n            \"itai\"\n          ]\n        }\n      ]\n    },\n    {\n      \"date\": \"2027-03-14\",\n      \"items\": [\n        {\n          \"activity_id\": \"A-ETH-08\",\n          \"start\": \"11:00\",\n          \"end\": \"13:00\",\n          \"traveler_ids\": [\n            \"noa\",\n            \"dana\",\n            \"yael\"\n          ]\n        }\n      ]\n    },\n    {\n      \"date\": \"2027-03-15\",\n      \"items\": []\n    }\n  ],\n  \"documents\": [],\n  \"budget\": {\n    \"total\": 14755,\n    \"by_category\": {\n      \"transport\": 2800,\n      \"lodging\": 9600,\n      \"activities\": 2355,\n      \"documents\": 0,\n      \"local_transport\": 0\n    }\n  },\n  \"tradeoffs\": [\n    {\n      \"issue\": \"בחירת יעד לאור תוקף הדרכון של יעל והתקציב של רן\",\n      \"decision\": \"נבחרה אילת (ETH) כיעד הטיול\",\n      \"reason\": \"הדרכון של יעל פג במאי 2027 ולכן אינו תקף לשלושה חודשים ממועד החזרה כנדרש באתונה (שנגן), ולונדון חורגת משמעותית מתקציב הקבוצה ומתקרת התקציב של רן. אילת אינה דורשת דרכון ומאפשרת עמידה מלאה בתקציב.\"\n    },\n    {\n      \"issue\": \"העדפת נועה למלון שקט מול רצון איתי בחיי לילה ומגבלת הנגישות של דנה\",\n      \"decision\": \"לינה במלון ים סוף (H-ETH-1) השקט וללא מדרגות, ויציאה עצמאית של איתי למועדונים ולברים בערב\",\n      \"reason\": \"מלון ים סוף מציע שקט ו-0 מדרגות שמתאימים לנועה ולדנה (מגבלת 10 מדרגות). איתי יוצא לפעילויות חיי לילה (A-ETH-07 ו-A-ETH-10) שפתוחות גם בסוף שבוע ומתאימות ללו\\\"ז.\"\n    },\n    {\n      \"issue\": \"שמירה על התקציב האישי של רן (עד 3,200 ש\\\"ח) והתחשבות בצמחונות של איתי\",\n      \"decision\": \"רן חולק חדר זוגי, נבחרו פעילויות במחיר מתון, ונבחרה ארוחה במסעדה צמחונית\",\n      \"reason\": \"ההוצאה האישית של רן עומדת על 2,665 ש\\\"ח (560 טיסות, 1,800 חצי חדר ל-4 לילות, ו-305 ש\\\"ח פעילויות), נמוך מהתקרה של 3,200 ש\\\"ח. מסעדת הפרדס (A-ETH-06) מותאמת לצמחונים וללא מדרגות.\"\n    }\n  ]\n}"
+          }
+        ],
+        "role": "model"
+      },
+      "finish_reason": "STOP",
+      "index": 0
+    }
+  ],
+  "model_version": "gemini-3.8-flash",
+  "response_id": "5wssa8yaOa_R28oPmcO-oQI",
+  "usage_metadata": {
+    "cache_tokens_details": [
+      {
+        "modality": "TEXT",
+        "token_count": 10648
+      }
+    ],
+    "cached_content_token_count": 10648,
+    "candidates_token_count": 1699,
+    "prompt_token_count": 12688,
+    "prompt_tokens_details": [
+      {
+        "modality": "TEXT",
+        "token_count": 12688
+      }
+    ],
+    "thoughts_token_count": 5637,
+    "total_token_count": 20024
+  },
+  "automatic_function_calling_history": []
+}

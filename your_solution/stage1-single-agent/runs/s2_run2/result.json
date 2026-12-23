@@ -1,0 +1,11 @@
+{
+  "run": "s2_run2",
+  "status": "feasible",
+  "invalid_json": false,
+  "false_infeasible": false,
+  "validator_crashed": false,
+  "validator_fails": [
+    "budget: הסכום ב-budget.total (14755) שונה מהחישוב לפי החבילה (14605)"
+  ],
+  "hard_pass": false
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "at": "2026-12-23T17:57:33.846838+00:00",
+    "error": "503 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+  },
+  {
+    "at": "2026-12-23T17:58:05.338910+00:00",
+    "error": "503 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+  }
+]
