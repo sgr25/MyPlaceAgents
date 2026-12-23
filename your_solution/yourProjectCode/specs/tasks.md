@@ -1,0 +1,36 @@
+# Implementation Plan (TDD Tasks): The Trip Quest
+
+Execute tasks strictly in order. For every logic module, follow **Red -> Green -> Refactor**: write failing tests first against `SPEC.md`, implement minimal clean code to pass, then refactor. Never modify `instructions_and_data/`.
+
+## Milestone 0: Project Scaffold, Config, Models & Thin LLM Client
+- [x] **T0.1 — Repo Hygiene & Project Setup:** Update root `.gitignore` (`.env`, `.venv/`, `__pycache__/`, `.pytest_cache/`, `.runs/`, `context_bundle.txt`). Create `pyproject.toml`, `.env.example`, and `src/` + `tests/` skeletons.
+- [x] **T0.2 — Errors, Config & Pydantic Contracts (`src/errors.py`, `src/config.py`, `src/models.py`):** [RED] `tests/test_contracts.py` & `tests/test_repo_hygiene.py` -> [GREEN] implement modules matching `SPEC.md`.
+- [x] **T0.3 — Read-Only World Repository (`src/world.py`):** [RED] tests for loading `data/` and `s1`–`s4`, asserting `world_version == "1.0"` -> [GREEN] implement `WorldRepository` and `load_scenario`.
+- [x] **T0.4 — Thin LLM Client (`src/llm_client.py`):** [RED] mocked `google-genai` tests for validated output, 1 schema-repair retry, 2 transient retries, call cap -> [GREEN] implement `LLMClient`.
+
+## Milestone 1: Deterministic Harness Layer (Zero-LLM)
+- [x] **T1.1 — Exact Cost Calculator (`src/tools/budget_calc.py`):** [RED] `tests/test_budget_calc.py` (STD-01..03) -> [GREEN] implement `compute_budget()`.
+- [x] **T1.2 — Split-Hotel Aware Pre-flight Gate (`src/tools/preflight.py`):** [RED] `tests/test_preflight.py` (STD-04..05) -> [GREEN] implement `preflight_check()`.
+- [x] **T1.3 — Full Compliance & Soft-Wishes Validator (`src/tools/compliance_check.py`):** [RED] `tests/test_compliance_check.py` (STD-06..14 plus FR-08 extras: `destinations_allowed`, `check_out > check_in`, missing room type on hotel, city mismatch, unknown traveler IDs, dates outside trip) -> [GREEN] implement `validate_compliance()`.
+- [x] **T1.4 — Milestone 1 Gate:** Run `pytest -v` -> 100% pass with 0 live API calls.
+
+## Milestone 2: Stage 1 (Naive Single Agent) & Stage 2 (Team Design Docs)
+- [x] **T2.1 — Stage 1 Naive Single Agent:** `stage1_baseline.py`, `stage1_checks.py`, `prompts/stage1_single.txt`.
+- [x] **T2.2 — Execute Stage 1 & Document Failures:** Run on `s2`, `s3`; fill `your_solution/stage1-single-agent/{prompt.md,failure-log.md}` (>= 3 real cited failures).
+- [ ] **T2.3 — Populate Stage 2 Design Artifacts:** Fill `your_solution/stage2-team-design/{roles.md,team-diagram.md}` mapped to Stage 1 failures. Every row in `roles.md` must specify (a) the exact allowed tools/data files and (b) a direct mapping to a specific cited failure from Stage 1's `failure-log.md`.
+
+## Milestone 3: Specialized Agents & Stage 3 Isolated Tests
+- [x] **T3.0 — Align Code to Spec (TDD):** three levels; `tools/quality_check.py`, `tools/documents.py`, `cache.py`, `orchestrator/{best_draft,alternatives,guard,runs}.py`; separate logical and retry limits (STD-21..25, 29, 32 in full; 26..28 and 30 at unit level, their integration part belongs to T4.1).
+- [ ] **T3.1 — Base Agent & Prompts (`src/agents/base.py`, `prompts/*.txt`).**
+- [ ] **T3.2 — Implement `budget_agent.py`, `itinerary_agent.py`, `compliance_agent.py`.**
+- [ ] **T3.3 — Isolated Stage 3 CLI & Artifacts:** Wire `agent` subcommand; populate `your_solution/stage3-agents/{budget,itinerary,compliance}/{agent.md,test_input.json,test_output.json}`; include a short "מה למדנו" (lessons learned) line in each agent's `agent.md`; remove `_example-agent/`.
+
+## Milestone 4: Orchestrator, AlternativeSubPipeline & Stage 4 E2E
+- [ ] **T4.1 — Trace Recorder, Alternatives & Orchestrator (`src/orchestrator/{trace.py,alternatives.py,travel_agent.py}`):** [RED] `tests/test_orchestrator_mock.py` (STD-15..18, 27, 31) -> [GREEN] implement full State Machine + `HardOutputGuard`.
+- [ ] **T4.2 — CLI Full Run & Summary Printer (`src/cli.py`).**
+- [ ] **T4.3 — Live E2E Execution & Self-Validation:** Run `s1`–`s4` -> `your_solution/outputs/`, verify `python3 instructions_and_data/selfValidationTool/validate.py` exits `0`.
+- [ ] **T4.4 — Populate Stage 4 Documentation:** Fill `your_solution/stage4-travel-agent/{travel-agent.md,flow.md,rules.md}`. `travel-agent.md` states that orchestration is code and quotes the one `travel_agent` LLM prompt.
+
+## Milestone 5: Hardening, Documentation & Submission Gate
+- [ ] **T5.1 — READMEs & Prompt Synchronization:** Write `yourProjectCode/README.md`, replace root `README.md`, verify 1:1 sync between `prompts/*.txt` and `stage1..stage4/*.md`.
+- [ ] **T5.2 — Final Cleanliness & Automated Verification Gate:** Delete temporary files, run `pytest -v` (100% green), run `validate.py` (exit `0`), verify clean `git status`.

@@ -1,0 +1,232 @@
+"""Thin Gemini client: validated JSON, retries, per-scenario limits and a response cache."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import time
+from collections.abc import Callable
+from typing import Any, TypeVar
+
+import httpx
+from pydantic import BaseModel
+
+from src.cache import ResponseCache
+from src.config import AppConfig
+from src.errors import (
+    ERR_CIRCUIT_BREAKER_TRIPPED,
+    ERR_DAILY_QUOTA,
+    ERR_LLM_API_FATAL,
+    ERR_LLM_API_TRANSIENT,
+    ERR_LLM_SCHEMA_VIOLATION,
+    ERR_RETRY_LIMIT,
+    TripQuestError,
+)
+
+T = TypeVar("T", bound=BaseModel)
+GenerateFn = Callable[..., str]
+SleepFn = Callable[[float], None]
+
+TRANSIENT_STATUS = {429, 500, 502, 503, 504}
+BACKOFF_SECONDS = (30.0, 60.0)
+DAILY_QUOTA = re.compile(r"per\s?day|daily|quota_exceeded", re.I)
+log = logging.getLogger("tripquest.llm")
+
+
+def _status_code(exc: BaseException) -> int | None:
+    for attr in ("status_code", "code", "status"):
+        value = getattr(exc, attr, None)
+        if isinstance(value, int):
+            return value
+    return None
+
+
+def _is_timeout(exc: BaseException) -> bool:
+    name = type(exc).__name__.lower()
+    return "timeout" in name or isinstance(exc, TimeoutError)
+
+
+def _is_transient(exc: BaseException) -> bool:
+    if isinstance(exc, (httpx.TransportError, ConnectionError)):
+        return True  # the request never got an answer
+    return _is_timeout(exc) or _status_code(exc) in TRANSIENT_STATUS
+
+
+def _strip_fences(text: str) -> str:
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        lines = stripped.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        stripped = "\n".join(lines).strip()
+    return stripped
+
+
+class LLMClient:
+    def __init__(
+        self,
+        generate_fn: GenerateFn | None = None,
+        sleep_fn: SleepFn | None = None,
+        config: AppConfig | None = None,
+        max_logical_calls: int | None = None,
+        max_http_retries: int | None = None,
+        temperature: float | None = None,
+        timeout_sec: float | None = None,
+        model: str | None = None,
+        cache: ResponseCache | None = None,
+        thinking_level: str | None = None,
+    ) -> None:
+        self._config = config
+        self._sleep = sleep_fn or time.sleep
+        def limit(value: int | None, name: str, default: int) -> int:
+            if value is not None:
+                return value
+            return getattr(config, name) if config else default
+
+        self.max_logical_calls = limit(max_logical_calls, "max_logical_calls_per_scenario", 15)
+        self.max_http_retries = limit(max_http_retries, "max_http_retries_per_scenario", 8)
+        self.cache = cache
+        self.new_scenario()
+        if temperature is None:
+            temperature = config.temperature if config else 0.2
+        if timeout_sec is None:
+            timeout_sec = config.llm_timeout_sec if config else 180.0
+        self.temperature = temperature
+        self.timeout_sec = timeout_sec
+        self.thinking_level = thinking_level or (config.thinking_level if config else "low")
+        self.model = model or (config.gemini_model if config else "gemini-3.8-flash")
+        self._generate_fn = generate_fn or self._sdk_generate
+
+    def new_scenario(self) -> None:
+        """Counters are per scenario."""
+        self.logical_calls = 0
+        self.http_attempts = 0
+        self.http_retries = 0
+        self.cache_hits = 0
+
+    def _log_counters(self) -> None:
+        log.info(
+            "llm counters: logical_calls=%d/%d http_retries=%d/%d http_attempts=%d cache_hits=%d",
+            self.logical_calls, self.max_logical_calls,
+            self.http_retries, self.max_http_retries,
+            self.http_attempts, self.cache_hits,
+        )
+
+    def _sdk_generate(self, prompt: str, **kwargs: Any) -> str:
+        from google import genai
+        from google.genai import types
+
+        if self._config is None or not self._config.gemini_api_key:
+            raise TripQuestError(ERR_LLM_API_FATAL, "LLM client is not configured")
+        client = genai.Client(
+            api_key=self._config.gemini_api_key,
+            http_options=types.HttpOptions(
+                timeout=int(kwargs.get("timeout_sec", self.timeout_sec) * 1000),
+                # Retries happen in _call_once, so every request is counted there.
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
+        )
+        config_kwargs: dict[str, Any] = {
+            "temperature": kwargs.get("temperature", self.temperature),
+            "response_mime_type": "application/json",
+            "thinking_config": types.ThinkingConfig(
+                thinking_level=kwargs.get("thinking_level", self.thinking_level)
+            ),
+        }
+        response = client.models.generate_content(
+            model=kwargs.get("model", self.model),
+            contents=prompt,
+            config=types.GenerateContentConfig(**config_kwargs),
+        )
+        return response.text or ""
+
+    def _call_once(self, prompt: str) -> str:
+        """One logical call. Transient HTTP errors are retried on a separate budget."""
+        if self.logical_calls >= self.max_logical_calls:
+            raise TripQuestError(
+                ERR_CIRCUIT_BREAKER_TRIPPED,
+                f"MAX_LOGICAL_CALLS={self.max_logical_calls} exceeded",
+            )
+        self.logical_calls += 1
+        try:
+            return self._send(prompt)
+        finally:
+            self._log_counters()
+
+    def _redact(self, text: str) -> str:
+        key = self._config.gemini_api_key if self._config else None
+        return text.replace(key, "<api-key>") if key else text
+
+    def _send(self, prompt: str) -> str:
+        for attempt in range(3):
+            self.http_attempts += 1
+            try:
+                return self._generate_fn(
+                    prompt,
+                    temperature=self.temperature,
+                    timeout_sec=self.timeout_sec,
+                    model=self.model,
+                    thinking_level=self.thinking_level,
+                )
+            except TripQuestError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - mapped to stable error codes
+                if _status_code(exc) == 429 and DAILY_QUOTA.search(str(exc)):
+                    raise TripQuestError(ERR_DAILY_QUOTA, "daily quota exhausted") from exc
+                if not _is_transient(exc) or attempt == 2:
+                    code = ERR_LLM_API_TRANSIENT if _is_transient(exc) else ERR_LLM_API_FATAL
+                    raise TripQuestError(code, f"LLM failure: {self._redact(str(exc))}") from exc
+                if self.http_retries >= self.max_http_retries:
+                    raise TripQuestError(
+                        ERR_RETRY_LIMIT, f"MAX_HTTP_RETRIES={self.max_http_retries} exceeded"
+                    ) from exc
+                self.http_retries += 1
+                self._sleep(BACKOFF_SECONDS[attempt])
+        raise AssertionError("unreachable")
+
+    def _parse(self, raw: str, schema: type[T]) -> T:
+        payload = json.loads(_strip_fences(raw))
+        return schema.model_validate(payload)
+
+    def generate_structured(self, prompt: str, schema: type[T]) -> T:
+        key = None
+        if self.cache:
+            key = self.cache.key(
+                self.model,
+                prompt,
+                self.temperature,
+                schema.model_json_schema(),
+                self.thinking_level,
+            )
+            cached = self.cache.get(key)
+            if cached is not None:
+                try:
+                    result = self._parse(cached, schema)
+                except ValueError:
+                    pass  # a damaged entry is a miss
+                else:
+                    self.cache_hits += 1
+                    self._log_counters()
+                    return result
+        raw = self._call_once(prompt)
+        try:
+            result = self._parse(raw, schema)
+        except ValueError as invalid:
+            repair_prompt = (
+                f"{prompt}\n\nThe previous response was invalid: {invalid}\n"
+                f"Return ONLY valid JSON for this schema:\n{schema.model_json_schema()}"
+            )
+            raw = self._call_once(repair_prompt)
+            try:
+                result = self._parse(raw, schema)
+            except ValueError as exc:
+                raise TripQuestError(
+                    ERR_LLM_SCHEMA_VIOLATION,
+                    f"structured output failed schema validation: {exc}",
+                ) from exc
+        if self.cache and key:
+            self.cache.put(key, raw)
+        return result

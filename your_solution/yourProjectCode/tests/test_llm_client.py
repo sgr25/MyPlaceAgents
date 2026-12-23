@@ -1,0 +1,237 @@
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+import pytest
+from pydantic import BaseModel, ConfigDict
+
+from src.cache import ResponseCache
+from src.config import AppConfig, load_config
+from src.errors import (
+    ERR_CIRCUIT_BREAKER_TRIPPED,
+    ERR_LLM_API_TRANSIENT,
+    ERR_LLM_SCHEMA_VIOLATION,
+    TripQuestError,
+)
+from src.llm_client import LLMClient
+
+
+class SampleOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    answer: str
+
+
+class FakeAPIError(Exception):
+    def __init__(self, status_code: int, message: str = "api") -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def test_structured_output_parses_valid_json() -> None:
+    calls: list[dict[str, Any]] = []
+
+    def generate(prompt: str, **kwargs: Any) -> str:
+        calls.append({"prompt": prompt, **kwargs})
+        return '{"answer": "ok"}'
+
+    client = LLMClient(generate_fn=generate, sleep_fn=lambda _: None)
+    result = client.generate_structured("hello", SampleOut)
+    assert result.answer == "ok"
+    assert client.logical_calls == 1
+    assert calls[0]["temperature"] == 0.2
+    assert calls[0]["timeout_sec"] == 180.0
+
+
+def test_schema_repair_retries_once_then_succeeds() -> None:
+    responses = iter(["not-json", '{"answer": "fixed"}'])
+
+    def generate(prompt: str, **kwargs: Any) -> str:
+        return next(responses)
+
+    client = LLMClient(generate_fn=generate, sleep_fn=lambda _: None)
+    result = client.generate_structured("hello", SampleOut)
+    assert result.answer == "fixed"
+    assert client.logical_calls == 2
+
+
+def test_schema_repair_fails_after_one_retry() -> None:
+    def generate(prompt: str, **kwargs: Any) -> str:
+        return '{"wrong": true}'
+
+    client = LLMClient(generate_fn=generate, sleep_fn=lambda _: None)
+    with pytest.raises(TripQuestError) as exc:
+        client.generate_structured("hello", SampleOut)
+    assert exc.value.code == ERR_LLM_SCHEMA_VIOLATION
+    assert client.logical_calls == 2
+
+
+def test_transient_retries_twice_with_backoff() -> None:
+    attempts = {"n": 0}
+    sleeps: list[float] = []
+
+    def generate(prompt: str, **kwargs: Any) -> str:
+        attempts["n"] += 1
+        if attempts["n"] < 3:
+            raise FakeAPIError(429)
+        return '{"answer": "ok"}'
+
+    client = LLMClient(generate_fn=generate, sleep_fn=sleeps.append)
+    result = client.generate_structured("hello", SampleOut)
+    assert result.answer == "ok"
+    assert attempts["n"] == 3
+    assert sleeps == [30.0, 60.0]
+
+
+def test_transient_error_after_two_retries() -> None:
+    def generate(prompt: str, **kwargs: Any) -> str:
+        raise FakeAPIError(503)
+
+    client = LLMClient(generate_fn=generate, sleep_fn=lambda _: None)
+    with pytest.raises(TripQuestError) as exc:
+        client.generate_structured("hello", SampleOut)
+    assert exc.value.code == ERR_LLM_API_TRANSIENT
+    assert (client.logical_calls, client.http_retries) == (1, 2)
+
+
+def test_circuit_breaker_trips_at_15_calls() -> None:
+    def generate(prompt: str, **kwargs: Any) -> str:
+        return '{"answer": "ok"}'
+
+    client = LLMClient(generate_fn=generate, sleep_fn=lambda _: None)
+    for _ in range(15):
+        client.generate_structured("hello", SampleOut)
+    with pytest.raises(TripQuestError) as exc:
+        client.generate_structured("hello", SampleOut)
+    assert exc.value.code == ERR_CIRCUIT_BREAKER_TRIPPED
+    assert client.logical_calls == 15
+
+
+@pytest.mark.parametrize("status", [500, 502, 504])
+def test_server_errors_are_retried(status: int) -> None:
+    responses = iter([FakeAPIError(status), '{"answer": "ok"}'])
+
+    def generate(prompt: str, **kwargs: Any) -> str:
+        item = next(responses)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    client = LLMClient(generate_fn=generate, sleep_fn=lambda _: None)
+    assert client.generate_structured("hello", SampleOut).answer == "ok"
+    assert (client.logical_calls, client.http_retries) == (1, 1)
+
+
+def test_sdk_call_applies_timeout_and_disables_hidden_retries(monkeypatch) -> None:
+    from google import genai
+
+    seen: dict[str, Any] = {}
+
+    class FakeClient:
+        def __init__(self, **kwargs: Any) -> None:
+            seen.update(kwargs)
+            self.models = self
+
+        def generate_content(self, **kwargs: Any):
+            return type("R", (), {"text": '{"answer": "ok"}'})()
+
+    monkeypatch.setattr(genai, "Client", FakeClient)
+    config = AppConfig(gemini_api_key="test-key", gemini_model="m", role_models={})
+    LLMClient(config=config).generate_structured("hello", SampleOut)
+    options = seen["http_options"]
+    assert options.timeout == 180_000  # the SDK takes milliseconds
+    assert options.retry_options.attempts == 1
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, None])
+def test_non_transient_errors_are_fatal_and_not_retried(status) -> None:
+    error = RuntimeError("sdk") if status is None else FakeAPIError(status)
+    calls: list[str] = []
+
+    def generate(prompt: str, **kwargs: Any) -> str:
+        calls.append(prompt)
+        raise error
+
+    client = LLMClient(generate_fn=generate, sleep_fn=lambda _: None)
+    with pytest.raises(TripQuestError) as exc:
+        client.generate_structured("hello", SampleOut)
+
+    assert exc.value.code == "ERR_LLM_API_FATAL"
+    assert len(calls) == 1
+
+
+def test_unconfigured_client_is_fatal() -> None:
+    with pytest.raises(TripQuestError) as exc:
+        LLMClient().generate_structured("hello", SampleOut)
+
+    assert exc.value.code == "ERR_LLM_API_FATAL"
+
+
+@pytest.mark.parametrize("wording", ["limit per day", "DAILY limit", "quota_exceeded"])
+def test_daily_quota_wordings_are_not_retried(wording: str) -> None:
+    def generate(prompt: str, **kwargs: Any) -> str:
+        raise FakeAPIError(429, wording)
+
+    client = LLMClient(generate_fn=generate, sleep_fn=lambda _: None)
+    with pytest.raises(TripQuestError) as exc:
+        client.generate_structured("hello", SampleOut)
+
+    assert (exc.value.code, client.http_attempts) == ("ERR_DAILY_QUOTA", 1)
+
+
+def test_repair_prompt_carries_the_validation_error() -> None:
+    prompts: list[str] = []
+    responses = iter(['{"wrong": 1}', '{"answer": "ok"}'])
+
+    def generate(prompt: str, **kwargs: Any) -> str:
+        prompts.append(prompt)
+        return next(responses)
+
+    LLMClient(generate_fn=generate).generate_structured("hello", SampleOut)
+
+    assert "Field required" in prompts[1]
+
+
+def test_thinking_level_is_sent_and_is_part_of_the_cache_key(tmp_path, monkeypatch) -> None:
+    from google import genai
+
+    sent: list[str] = []
+
+    class FakeClient:
+        def __init__(self, **kwargs: Any) -> None:
+            self.models = self
+
+        def generate_content(self, **kwargs: Any):
+            sent.append(kwargs["config"].thinking_config.thinking_level.value)
+            return type("R", (), {"text": '{"answer": "ok"}'})()
+
+    monkeypatch.setattr(genai, "Client", FakeClient)
+    for level in ("low", "low", "high"):
+        config = AppConfig(
+            gemini_api_key="k", gemini_model="m", role_models={}, thinking_level=level
+        )
+        LLMClient(config=config, cache=ResponseCache(tmp_path)).generate_structured("p", SampleOut)
+
+    assert sent == ["LOW", "HIGH"]
+
+
+def test_thinking_level_comes_from_env(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_THINKING_LEVEL", "medium")
+
+    assert load_config(env_file=None).thinking_level == "medium"
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectError("down"), ConnectionResetError("reset")])
+def test_network_drops_are_retried(error: Exception) -> None:
+    responses = iter([error, '{"answer": "ok"}'])
+
+    def generate(prompt: str, **kwargs: Any) -> str:
+        item = next(responses)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    client = LLMClient(generate_fn=generate, sleep_fn=lambda _: None)
+
+    assert client.generate_structured("hello", SampleOut).answer == "ok"
+    assert (client.logical_calls, client.http_retries) == (1, 1)

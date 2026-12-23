@@ -1,0 +1,76 @@
+# Requirements: The Trip Quest — Multi-Agent Group Travel Planner
+
+## 1. Executive Summary & Objective
+Build an automated, deterministic-guarded multi-agent system ("The Trip Quest") that plans a 5-day group trip for 5 travelers within a closed travel catalog (`instructions_and_data/data/`). The system must enforce strict data grounding (zero hallucinated IDs or prices), exact cost computation (0 ILS deviation), bounded multi-agent review/revision loops (max 3 rounds), and honest human-in-the-loop escalation (`status: "infeasible"`) with validated complete alternatives when constraints cannot all be satisfied.
+
+## 2. Scope
+
+### 2.1 In-Scope (MVP)
+- **Stage 1 (Baseline Single Agent):** Standalone naive single-agent runner (`s2`, `s3`) without deterministic tools or revision loops, plus documented `prompt.md` and `failure-log.md` (>= 3 concrete cited failures).
+- **Stage 2 (Team Design):** 4-agent Hub-and-Spoke architecture (`travel_agent`, `budget`, `itinerary`, `compliance`) documented in `roles.md` and `team-diagram.md`.
+- **Stage 3 (Isolated Agents):** Individual implementation, prompts, and isolated unit test runs (`agent.md`, `test_input.json`, `test_output.json`) for `budget`, `itinerary`, and `compliance`.
+- **Stage 4 (Orchestrator & E2E Execution):** Fully automated end-to-end orchestration (`travel_agent`) generating 8 output files (`trip_plan_s1..s4.json`, `trace_s1..s4.json`) in `your_solution/outputs/` that pass `instructions_and_data/selfValidationTool/validate.py` with exit code `0`.
+- **Code & Quality:** Clean Python 3.11+ codebase in `your_solution/yourProjectCode/` using Pydantic v2, direct `google-genai` SDK, `python-dotenv`, Pytest suite (unit, contract, mock-integration, repo hygiene), CLI trace/cost summary printer, `README.md`, and `.env.example`.
+
+### 2.2 Out-of-Scope (Non-Goals)
+- Agent frameworks (LangGraph, CrewAI, AutoGen, etc.).
+- Web UI, HTML Trace Viewer, REST API server, or external database.
+- External web search, real-time travel pricing, or destinations outside `ETH`, `ATH`, `LON`.
+- Multi-model hybrid routing at MVP launch (keep unified default model with config hooks for future per-role overrides).
+
+## 3. Functional Requirements
+
+### P0 — Mandatory
+- **FR-01 (Closed-World Data Loading):** Load `rules.json`, `transport.json`, `hotels.json`, and `activities.json` as read-only ground truth. Assert `world_version == "1.0"`. Never modify files under `instructions_and_data/`.
+- **FR-02 (No Scenario Hardcoding):** Production code under `src/` MUST NOT branch on `scenario_id` (`s1`..`s4`) or hardcoded traveler IDs/names (`noa`, `dana`, etc.). All logic must be derived purely from scenario fields, traveler attributes, and `rules.json`.
+- **FR-03 (Stage 1 Naive Runner):** Done. Implemented by `yourProjectCode/stage1_baseline.py` (prompt in `prompts/stage1_single.txt`), not by a `src.cli` subcommand. Results: `stage1-single-agent/failure-log.md`.
+- **FR-04 (Pre-flight Feasibility Gate):** Before planning details in Round 1, deterministically evaluate every destination in `destinations_allowed` against:
+  1. `abroad_only` constraint.
+  2. Transport availability on `start_date` (outbound) and `end_date` (return) day-of-week (`days`).
+  3. Passport validity rules (`schengen`: `passport_expires >= add_months(end_date, 3)`; `valid_through_stay`: `passport_expires >= end_date`).
+  4. True minimum cost (cheapest valid outbound+return transport, mandatory documents, `local_transport_pp_per_day * (nights + 1)`, and minimum valid lodging allowing hotel splitting between travelers with `max_steps` and travelers without `max_steps`) checked against both `group_budget_ils` and each traveler's `personal_budget_ils`.
+- **FR-05 (Hub-and-Spoke 4-Agent Orchestration):** Route all messages exclusively through `travel_agent`. Specialized agents (`budget`, `itinerary`, `compliance`) never communicate directly with each other.
+- **FR-06 (Hybrid Responsibility Split):** LLMs make semantic decisions (destination choice among feasible options, hotel/room allocation, daily schedule, group splits, Hebrew `tradeoffs`, `question_for_human`). Deterministic tools perform all arithmetic, grounding checks, and hard/soft rule validation.
+- **FR-07 (Exact Deterministic Costing):** Compute `budget.total` and `budget.by_category` strictly via deterministic code (`0` ILS delta against `validate.py`):
+  - `transport`: `price_pp` per traveler.
+  - `lodging`: `room_price_per_night[room_type] * nights_in_hotel` per room (split equally among room occupants `price / max(len(occupants), 1)` for personal budget checks).
+  - `activities`: `price_pp` per participating traveler.
+  - `documents`: `fee_pp_ils` per traveler listed in `documents`.
+  - `local_transport`: `local_transport_pp_per_day * (nights + 1)` per traveler.
+- **FR-08 (Full Hard-Constraint Compliance):** Deterministically enforce all rules checked by `validate.py`: ID grounding, destination match, `abroad_only`, `everyone_travels`, passports, required documents, 1 outbound + 1 return ticket per traveler on exact start/end dates & valid weekdays, room capacity (`single: 1`, `double: 2`), exactly 1 bed per traveler per night, `max_steps` on hotels and activities, `dietary == "vegetarian"` requiring `vegetarian_ok == True` for `category == "food"`, activity weekday availability, `open`/`close` with `hours_override`, minimum `duration_min`, arrival timing (`arrive + transfer_min`), departure timing (`depart - buffer - transfer_min` where `flight=180`, `bus=30`), and zero time overlap per traveler.
+- **FR-09 (Soft Wishes & Tradeoffs):** Deterministically detect unmet wishes (`"טבע"` -> `category == "nature"`, `"חיי לילה"` -> `category == "nightlife"`, `"שקט"` -> `hotel.quiet == True` and no nightlife). An unmet wish the catalog could satisfy is `QUALITY_REVISE`; in Round 3 it becomes `WARNING` and requires a reasoned Hebrew `tradeoffs` entry (SPEC §6).
+- **FR-10 (Bounded Revision Loop & Cumulative Memory):** Limit main orchestration to `MAX_ROUNDS = 3`. Inject cumulative rejection history across rounds to prevent oscillation. Never fabricate artificial vetoes: a `HARD_VETO` comes only from deterministic tools. The `compliance` semantic check is best-effort and can only produce `QUALITY_REVISE` or `WARNING`.
+- **FR-11 (Hard Output Gate & Honest Escalation):** Never emit `status: "feasible"` if any `HARD_VETO` remains. Emit `status: "infeasible"` only when Pre-flight returns 0 feasible destinations, or no draft in any round passed all `HARD_VETO` checks (FR-18). `QUALITY_REVISE` and `WARNING` never cause `infeasible`. The infeasible payload contains:
+  - `violated_constraints` (clear Hebrew list),
+  - `question_for_human` (one clear Hebrew decision question that addresses the trip organizer, derived from the scenario `travelers` data, with a generic form if none is marked; `src/` MUST NOT hardcode organizer names),
+  - `alternatives` (>= 2 complete plans, each specifying non-empty `relaxes` subset of `{"budget", "passport", "abroad_only", "everyone_travels"}` and passing full deterministic validation for all non-relaxed constraints).
+- **FR-12 (Valid Trace Logging):** Emit `trace_<scenario_id>.json` with sequential `step` (1..N), `agent`, `action` in `{"propose", "veto", "revise", "approve", "escalate"}`, Hebrew `summary`, and `round` strictly within `1..3`. Include at least 2 distinct agents and an `escalate` event whenever `status == "infeasible"`. Every `compliance` rejection, hard or quality, is logged as `veto` with the cause in the summary; a revised proposal, or a return to an earlier draft, is `revise`.
+- **FR-13 (Isolated Stage 3 Execution):** Support running each specialized agent standalone via CLI with a fixed JSON input to generate `test_output.json`. Each agent's `agent.md` in `stage3-agents/<agent>/` must include a short "מה למדנו" (lessons learned) line based on its isolated test run.
+- **FR-14 (Submission Completeness):** Populate all required files across `your_solution/stage1-single-agent/`, `stage2-team-design/`, `stage3-agents/`, `stage4-travel-agent/`, `outputs/`, `yourProjectCode/`, and root `README.md`.
+
+- **FR-17 (Three Check Levels):** Every finding is `HARD_VETO`, `QUALITY_REVISE` or `WARNING`, as defined in SPEC §6.
+- **FR-18 (Best Hard-Valid Draft):** Keep `best_hard_valid_plan` across rounds and return to it when a later round breaks a hard constraint.
+- **FR-19 (Code-Owned Documents):** `documents` is built by code from the destination rules and the traveler list. No model returns it.
+- **FR-20 (Quota-Safe Execution):** Cap real API attempts per scenario, run scenario by scenario, resume, and cache responses during development (SPEC §7).
+- **FR-21 (Narrative Fallback):** If the `travel_agent` LLM call fails, code writes `violated_constraints`, `question_for_human` and the tradeoff summary from templates.
+
+### P1 — Secondary
+- **FR-15 (CLI Trace & Cost Summary):** Print a concise terminal summary per scenario showing status, destination, rounds used, total cost vs. budget, personal budget utilization, and LLM call count.
+- **FR-16 (Per-Role Model Config Hook):** Support optional env vars (`MODEL_BUDGET`, `MODEL_ITINERARY`, `MODEL_COMPLIANCE`, `MODEL_TRAVEL_AGENT`) falling back to `GEMINI_MODEL`.
+
+## 4. Non-Functional Requirements (NFRs)
+- **Latency:** Timeout per LLM API call from `LLM_TIMEOUT_SEC`, default 180 (Stage 1 calls on `gemini-3.8-flash` took 71-148 seconds, so no per-scenario latency target is set).
+- **Determinism:** `temperature = 0.2` and `thinking_level = LLM_THINKING_LEVEL` (default `low`) for all LLM calls. Every agent response is validated with Pydantic. Sending a `response_schema` to the API is planned, not implemented: verify it with one live smoke call per schema when the agents are built.
+- **Resilience & Cost Cap:** Per scenario, `MAX_LOGICAL_CALLS=15` model calls and, separately, `MAX_HTTP_RETRIES=8` retries of transient errors (`429`, `500`, `502`, `503`, `504`, timeout, `httpx.TransportError`, `ConnectionError`) with backoff (`30s`, `60s`, at most 2 per call); any other error is fatal and not retried; max 1 schema-repair call on invalid JSON (SPEC §7). The free tier of `gemini-3.8-flash` was observed to allow 20 requests per day.
+- **Atomic File Writes:** Write output JSON files via `.tmp` + `os.replace` only after passing `HardOutputGuard`.
+- **Security & Repo Hygiene:** Public repository. Never commit `.env`, API keys, `.venv/`, `__pycache__/`, `.runs/`, or `context_bundle.txt`. Commit `.env.example` with key names only.
+
+## Specified, Not Yet Implemented
+Check levels, quality checks, counters, cache, best draft, alternative selection, output guard and resume exist and are tested (T3.0). Still missing: the agents and their prompts, the `compliance` semantic check, the orchestration loop and its trace, the `run` / `agent` CLI (including `--force` and `--no-cache`), the narrative fallback and the response schema.
+
+## 5. Acceptance Criteria
+1. `pytest -v` passes 100% (unit, contract, mock-integration, repo hygiene) with 0 live API calls required.
+2. `python3 instructions_and_data/selfValidationTool/validate.py` exits with code `0` and 0 failures across `s1`, `s2`, `s3`, `s4`.
+3. `s1`, `s2`, `s3` produce `status: "feasible"` with 0 unhandled wish warnings; `s4` produces `status: "infeasible"` with >= 2 fully validated alternatives.
+4. `example_trip_plan.json` (s0) has 0 `HARD_VETO`; its expected `QUALITY_REVISE` notes are listed in SPEC §6 and do not block it.
+5. Prompt text in `yourProjectCode/prompts/*.txt` matches 1:1 with documentation in `your_solution/stage1..stage4/`.
