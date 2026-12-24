@@ -158,21 +158,6 @@
       "code": "REPEAT_ACTIVITY",
       "severity": "QUALITY_REVISE",
       "target_agent": "itinerary",
-      "message_he": "נועה: פעילות שחוזרת אף שיש חלופה",
-      "offending_ids": [
-        "noa",
-        "A-ETH-01"
-      ],
-      "dates": [
-        "2027-03-21",
-        "2027-03-23",
-        "2027-03-25"
-      ]
-    },
-    {
-      "code": "REPEAT_ACTIVITY",
-      "severity": "QUALITY_REVISE",
-      "target_agent": "itinerary",
       "message_he": "איתי: פעילות שחוזרת אף שיש חלופה",
       "offending_ids": [
         "itai",
@@ -197,21 +182,6 @@
         "2027-03-22",
         "2027-03-23",
         "2027-03-24"
-      ]
-    },
-    {
-      "code": "REPEAT_ACTIVITY",
-      "severity": "QUALITY_REVISE",
-      "target_agent": "itinerary",
-      "message_he": "איתי: פעילות שחוזרת אף שיש חלופה",
-      "offending_ids": [
-        "itai",
-        "A-ETH-01"
-      ],
-      "dates": [
-        "2027-03-21",
-        "2027-03-23",
-        "2027-03-25"
       ]
     },
     {
@@ -248,21 +218,6 @@
       "code": "REPEAT_ACTIVITY",
       "severity": "QUALITY_REVISE",
       "target_agent": "itinerary",
-      "message_he": "רן: פעילות שחוזרת אף שיש חלופה",
-      "offending_ids": [
-        "ran",
-        "A-ETH-01"
-      ],
-      "dates": [
-        "2027-03-21",
-        "2027-03-23",
-        "2027-03-25"
-      ]
-    },
-    {
-      "code": "REPEAT_ACTIVITY",
-      "severity": "QUALITY_REVISE",
-      "target_agent": "itinerary",
       "message_he": "יעל: פעילות שחוזרת אף שיש חלופה",
       "offending_ids": [
         "yael",
@@ -287,21 +242,6 @@
         "2027-03-22",
         "2027-03-23",
         "2027-03-24"
-      ]
-    },
-    {
-      "code": "REPEAT_ACTIVITY",
-      "severity": "QUALITY_REVISE",
-      "target_agent": "itinerary",
-      "message_he": "יעל: פעילות שחוזרת אף שיש חלופה",
-      "offending_ids": [
-        "yael",
-        "A-ETH-01"
-      ],
-      "dates": [
-        "2027-03-21",
-        "2027-03-23",
-        "2027-03-25"
       ]
     }
   ],

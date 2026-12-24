@@ -105,7 +105,7 @@ def test_std_55_compliance_needs_no_key_and_makes_no_call(
     assert cli.main(argv) == 0
 
     report = json.loads(target.read_text(encoding="utf-8"))
-    assert (len(report["hard_violations"]), len(report["quality_notes"])) == (5, 16)
+    assert (len(report["hard_violations"]), len(report["quality_notes"])) == (5, 12)
     summary = capsys.readouterr().out
     assert "code only" in summary and "logical calls: 0" in summary
 

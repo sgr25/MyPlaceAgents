@@ -202,7 +202,7 @@ def test_std_44_quality_runs_next_to_a_hard_violation(world, scenarios) -> None:
     report = review_draft(world, scenarios["s3"], stage1_overlap_draft())
     assert [v.code for v in report.hard_violations] == ["OVERLAP"] * 5
     assert Counter(n.code for n in report.quality_notes) == {
-        "REPEAT_ACTIVITY": 12,
+        "REPEAT_ACTIVITY": 8,
         "QUIET_NIGHTLIFE": 4,
     }
     assert report == review_draft(world, scenarios["s3"], stage1_overlap_draft())
@@ -243,6 +243,39 @@ def test_std_45_findings_carry_their_dates(world, scenarios) -> None:
     }
     quiet = [n.dates for n in report.quality_notes if n.code == "QUIET_NIGHTLIFE"]
     assert quiet == [["2027-03-21"], ["2027-03-22"], ["2027-03-23"], ["2027-03-24"]]
+
+
+def _identical(findings):
+    return [f for n, f in enumerate(findings) if f in findings[:n]]
+
+
+def test_std_44_no_two_findings_are_identical(world, scenarios) -> None:
+    report = review_draft(world, scenarios["s3"], stage1_overlap_draft())
+    assert _identical([*report.hard_violations, *report.quality_notes]) == []
+
+
+def test_std_44_one_note_per_repeated_activity_and_per_duplicate_date(world, scenarios) -> None:
+    """Three times on one day and twice on another: one duplicate per date, one repeat."""
+    scenario = scenarios["s1"]
+    one = traveler_ids(scenario)[0]
+    first, second, spa = "2027-03-08", "2027-03-09", "A-ETH-08"
+    slots = [("10:00", "12:00"), ("12:00", "14:00"), ("14:00", "16:00")]
+    days = [
+        day(first, *[(spa, start, end, [one]) for start, end in slots]),
+        day(second, *[(spa, start, end, [one]) for start, end in slots[:2]]),
+    ]
+    report = review_draft(world, scenario, eth_draft(scenario, days=days))
+    assert report.hard_violations == []
+    found = [
+        (n.code, n.offending_ids, n.dates)
+        for n in report.quality_notes
+        if n.code in ("DUPLICATE_SAME_DAY", "REPEAT_ACTIVITY")
+    ]
+    assert sorted(found) == [
+        ("DUPLICATE_SAME_DAY", [one, spa], [first]),
+        ("DUPLICATE_SAME_DAY", [one, spa], [second]),
+        ("REPEAT_ACTIVITY", [one, spa], [first, second]),
+    ]
 
 
 def test_std_45_single_day_findings(world, scenarios) -> None:

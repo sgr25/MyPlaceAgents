@@ -46,7 +46,7 @@ def test_std_46_findings_are_grouped_without_losing_any(world, scenarios) -> Non
     scenario = scenarios["s3"]
     report = review_draft(world, scenario, stage1_overlap_draft())
     findings = [*report.quality_notes, *report.hard_violations]
-    assert len(findings) == 21
+    assert len(findings) == 17
 
     lines = group_findings(findings, scenario)
 

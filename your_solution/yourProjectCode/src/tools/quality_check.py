@@ -238,6 +238,7 @@ def check_quality(
         if tid not in draft.traveler_ids:
             continue
         earlier: set[str] = set()
+        repeated: set[str] = set()  # reported once: the note already lists every date
         done: list[dict] = []
         days_with: dict[str, list[str]] = {}
         for day in trip.dates:
@@ -254,14 +255,17 @@ def check_quality(
                     message = f"ל{name} אין פעילות ביום אמצע, כי לא נשאר תקציב לפעילות מתאימה"
                     add("EMPTY_DAY", message, ids, on_day, level="WARNING")
             today: set[str] = set()
+            duplicated: set[str] = set()  # reported once per day
             for item in items:
                 aid = item.activity_id
                 activity = world.activities_by_id[aid]
                 done.append(activity)
                 if aid in today:
-                    if trip.has_alternative(traveler, day, item):
+                    if aid not in duplicated and trip.has_alternative(traveler, day, item):
+                        duplicated.add(aid)
                         add("DUPLICATE_SAME_DAY", f"{name}: אותה פעילות פעמיים ביום", [tid, aid], on_day)
-                elif aid in earlier and trip.has_alternative(traveler, day, item):
+                elif aid in earlier - repeated and trip.has_alternative(traveler, day, item):
+                    repeated.add(aid)
                     message = f"{name}: פעילות שחוזרת אף שיש חלופה"
                     add("REPEAT_ACTIVITY", message, [tid, aid], days_with[aid])
                 if activity["category"] == "nightlife" and WISH_QUIET in traveler.wishes:

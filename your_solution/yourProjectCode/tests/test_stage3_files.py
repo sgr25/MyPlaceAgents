@@ -215,7 +215,7 @@ def test_fr_13_compliance_output_is_reproduced_by_the_code(world) -> None:
     seen = ComplianceInput.model_validate_json(_read("compliance", "test_input.json"))
     saved = ComplianceReport.model_validate_json(_read("compliance", "test_output.json"))
     assert saved == compliance_agent.review(world, seen)
-    assert (len(saved.hard_violations), len(saved.quality_notes)) == (5, 16)
+    assert (len(saved.hard_violations), len(saved.quality_notes)) == (5, 12)
 
 
 @pytest.mark.parametrize("agent", ["budget", "itinerary"])

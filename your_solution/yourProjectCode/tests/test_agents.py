@@ -184,7 +184,7 @@ def test_std_54_compliance_result_is_fixed_and_leaves_the_draft_alone(world, sce
 
     assert first == second
     assert [v.code for v in first.hard_violations] == ["OVERLAP"] * 5
-    assert len(first.quality_notes) == 16
+    assert len(first.quality_notes) == 12
     assert seen.model_dump_json() == before
 
 
