@@ -367,6 +367,11 @@ class NarrativeInput(StrictModel):
 - **`src/orchestrator/narrative.py`:** the narrative call, the checks of its answer and the FR-21 templates (rules in §6).
 - **`middle_days_min_ils`:** the lowest total price of one suitable activity per middle day, all different.
 
+### 3.5 Agent modules (`src/agents/`)
+Stateless. Each takes its input model from §2 and returns its output model, so the CLI and the orchestrator call the same function.
+- **`budget_agent.propose(client, BudgetInput) -> LogisticsProposal`** and **`itinerary_agent.propose(client, ItineraryInput) -> ItineraryProposal`:** one structured LLM call each, for a first proposal and for a revision alike. They return the model's proposal unchanged: `compliance` finds rule violations, not the proposing agent.
+- **`compliance_agent.review(world, ComplianceInput) -> ComplianceReport`:** `review_draft` with the input's `relaxes`. It has no client parameter, so it cannot call an LLM, and it never changes the draft.
+
 ## 4. CLI Contract & Error Codes
 
 | Command | Arguments | Exit Codes |
@@ -436,6 +441,7 @@ class NarrativeInput(StrictModel):
 | **STD-51** | Unit (`llm_client`) | Answer cut off by the token limit; thinking level per role; call record | `ERR_LLM_OUTPUT_TRUNCATED` after one call; each role sends its own level and the `response_json_schema`, which holds only supported keywords for all three answer schemas; model, level, `finish_reason` and input, thinking and output tokens are kept for every answer, also a truncated one. |
 | **STD-52** | Hygiene (Stage 3 files) | `agent.md`, `prompts/`, `test_input.json` | Prompt text between fixed markers equals the prompt file, line endings normalised; the input equals what code builds, except the declared overlap of `compliance`. |
 | **STD-53** | Unit (`agent_inputs`, narrative) | `s4` input built by code alone; answers with a number that is not in the input, two questions, or fewer lines than blocked destinations; numbers with separators, dates from a reason and ordinals; non-convergence | The bad answers give the template after one call; the legitimate numbers do not; non-convergence never calls the model. |
+| **STD-54** | Unit (agents) | First proposal and revision through a mock LLM; an illegal proposal; the `compliance` input of FR-13, run twice | Each LLM agent makes one call with its own role, prompt and schema; a revision prompt holds the previous proposal and every finding; the illegal proposal is returned as is and vetoed by `compliance`; 5 violations and 16 notes both times, draft unchanged. |
 
 ## 6. Check Levels (single source of truth)
 
