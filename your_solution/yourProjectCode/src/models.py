@@ -93,7 +93,6 @@ class LogisticsProposal(StrictModel):
     traveler_ids: list[str]
     transport: list[TransportBooking]
     lodging: list[LodgingBooking]
-    lodging_tradeoffs: list[TradeoffItem] = Field(default_factory=list)
     summary_he: str
 
 
@@ -109,6 +108,7 @@ class ViolationDetail(StrictModel):
     target_agent: Literal["budget", "itinerary"]
     message_he: str
     offending_ids: list[str] = Field(default_factory=list)
+    dates: list[str] = Field(default_factory=list)
 
 
 class TravelAgentNarrative(StrictModel):
@@ -220,3 +220,125 @@ class ComplianceReport(StrictModel):
     quality_notes: list[ViolationDetail] = Field(default_factory=list)
     soft_warnings: list[ViolationDetail] = Field(default_factory=list)
     traveler_windows: dict[str, TimeWindow] = Field(default_factory=dict)
+
+
+# Agent inputs: exactly what an agent sees, and exactly what test_input.json holds.
+
+
+class FindingLine(StrictModel):
+    severity: Literal["HARD_VETO", "QUALITY_REVISE"]
+    code: str
+    dates: list[str]
+    ids: list[str]           # sorted, without the traveler
+    traveler_ids: list[str]
+    message_he: str
+
+
+class Revision(StrictModel):
+    round: int = Field(ge=2, le=3)
+    findings: list[FindingLine]       # HARD_VETO first
+    earlier_rounds: list[FindingLine] = Field(default_factory=list)
+
+
+class LineOption(StrictModel):
+    transport_id: str
+    direction: Literal["outbound", "return"]
+    mode: str
+    date: str
+    price_pp_ils: int
+    first_start: Optional[str] = None  # outbound: earliest activity start on the first day
+    last_end: Optional[str] = None     # return: latest activity end on the last day
+
+
+class HotelOption(StrictModel):
+    hotel_id: str
+    name: str
+    stars: int
+    quiet: bool
+    notes: str
+    stay_price_ils: dict[RoomType, int]  # per room, all nights
+    eligible_traveler_ids: list[str]
+
+
+class DestinationOption(StrictModel):
+    destination: CityCode
+    min_cost_ils: int
+    min_cost_quiet_ils: Optional[int] = None
+    fixed_cost_pp_ils: int             # documents and local transport
+    transport: list[LineOption]
+    hotels: list[HotelOption]
+    middle_days_min_ils: dict[str, Optional[int]]  # capped travelers only; None if impossible
+
+
+class BudgetTraveler(StrictModel):
+    id: str
+    name: str
+    max_steps: Optional[int] = None
+    personal_budget_ils: Optional[int] = None
+    wants_quiet: bool
+
+
+class BudgetInput(StrictModel):
+    start_date: str
+    end_date: str
+    group_budget_ils: int
+    relaxes: list[RelaxKey] = Field(default_factory=list)
+    travelers: list[BudgetTraveler]
+    destinations: list[DestinationOption]
+    previous: Optional[LogisticsProposal] = None
+    revision: Optional[Revision] = None
+
+
+class ItineraryTraveler(StrictModel):
+    id: str
+    name: str
+    wishes: list[str]
+    dietary: Optional[str] = None
+    max_steps: Optional[int] = None
+    remaining_ils: Optional[int] = None  # None: no personal cap
+    first_start: str
+    last_end: str
+
+
+class ActivityOption(StrictModel):
+    activity_id: str
+    name: str
+    category: str
+    price_pp_ils: int
+    duration_min: int
+    eligible_traveler_ids: list[str]   # steps and diet
+
+
+class OpenSlot(StrictModel):
+    activity_id: str
+    open: str
+    close: str
+
+
+class DayOptions(StrictModel):
+    date: str
+    open_activities: list[OpenSlot]
+
+
+class Bottleneck(StrictModel):
+    date: str
+    traveler_id: str
+    activity_ids: list[str] = Field(max_length=1)
+
+
+class ItineraryInput(StrictModel):
+    destination: CityCode
+    relaxes: list[RelaxKey] = Field(default_factory=list)
+    remaining_group_ils: int
+    travelers: list[ItineraryTraveler]
+    activities: list[ActivityOption]
+    days: list[DayOptions]
+    bottlenecks: list[Bottleneck]
+    previous: Optional[ItineraryProposal] = None
+    revision: Optional[Revision] = None
+
+
+class ComplianceInput(StrictModel):
+    scenario: Scenario
+    draft: PlanDraft
+    relaxes: list[RelaxKey] = Field(default_factory=list)

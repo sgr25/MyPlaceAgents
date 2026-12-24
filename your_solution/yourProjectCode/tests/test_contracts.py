@@ -135,7 +135,7 @@ def test_config_defaults_and_role_overrides(monkeypatch: pytest.MonkeyPatch) -> 
     assert cfg.max_logical_calls_per_scenario == 15
     assert cfg.max_http_retries_per_scenario == 8
     assert cfg.temperature == 0.2
-    assert cfg.thinking_level == "low"
+    assert cfg.thinking_level is None  # per role unless the env overrides it
 
 
 def test_compliance_has_no_model_setting(monkeypatch: pytest.MonkeyPatch) -> None:

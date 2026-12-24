@@ -7,6 +7,7 @@ import importlib.util
 import pytest
 
 from src.errors import ERR_ALTERNATIVES_INSUFFICIENT, TripQuestError
+from src.models import TradeoffItem
 from src.orchestrator.alternatives import escalation_status, select_alternatives
 from src.orchestrator.best_draft import BestDraft, demote_to_warnings
 from src.tools.budget_calc import compute_budget
@@ -58,8 +59,63 @@ def test_std_26_open_notes_become_warnings_with_tradeoffs(world, scenarios) -> N
     assert any(t.traveler_id == quiet and "A-ETH-07" in t.issue for t in final.tradeoffs)
     notes, _ = check_quality(world, scenario, final)
     assert "QUIET_NIGHTLIFE" in {n.code for n in notes}  # a tradeoff never exempts it
+    assert len(final.tradeoffs) == len({(n.message_he, *n.offending_ids) for n in warnings})
     again, _ = demote_to_warnings(final, report.quality_notes)
-    assert len(again.tradeoffs) == len(final.tradeoffs)
+    assert again.tradeoffs == final.tradeoffs
+
+
+def test_std_50_code_owns_the_tradeoffs_of_open_findings(world, scenarios) -> None:
+    scenario = scenarios["s1"]
+    noisy, report, _, _ = _reports(world, scenario)
+    quiet = traveler_with_wish(scenario, "שקט").id
+    note = next(n for n in report.quality_notes if n.code == "QUIET_NIGHTLIFE")
+
+    def item(traveler_id, issue, reason="כי כך"):
+        return TradeoffItem(traveler_id=traveler_id, issue=issue, decision="x", reason=reason)
+
+    matching = item(quiet, "ערב ב-A-ETH-07")
+    no_reason = item(quiet, "שוב A-ETH-07", reason=" ")
+    vague = item(None, "ערב ב-A-ETH-07")
+    voluntary = item(quiet, "בחרנו ב-A-ETH-08")
+    draft = noisy.model_copy(update={"tradeoffs": [matching, no_reason, vague, voluntary]})
+
+    final, _ = demote_to_warnings(draft, [note])
+
+    assert final.tradeoffs[:2] == [vague, voluntary]
+    [code] = final.tradeoffs[2:]
+    assert code.traveler_id == quiet
+    assert "A-ETH-07" in code.issue and "2027-03-08" in code.issue
+
+
+def test_std_50_same_activity_on_two_days_gives_two_tradeoffs(world, scenarios) -> None:
+    scenario = scenarios["s1"]
+    quiet = traveler_with_wish(scenario, "שקט").id
+    evenings = [
+        day(d, ("A-ETH-07", "20:30", "23:30", [quiet])) for d in ("2027-03-08", "2027-03-09")
+    ]
+    draft = eth_draft(scenario, days=evenings)
+    notes = [
+        n for n in check_quality(world, scenario, draft)[0] if n.code == "QUIET_NIGHTLIFE"
+    ]
+    final, _ = demote_to_warnings(draft, notes)
+    assert len(notes) == len(final.tradeoffs) == 2
+
+
+def test_std_50_a_wish_the_destination_cannot_meet_gets_a_tradeoff(world, scenarios) -> None:
+    """scenarios/README: a wish that is given up must be explained in tradeoffs."""
+    scenario = scenarios["s4"]
+    quiet = traveler_with_wish(scenario, "שקט").id
+    draft = ath_draft(scenario)
+    report = review_draft(world, scenario, draft, {"passport"})
+    hotel = [w for w in report.soft_warnings if "H-ATH-2" in w.offending_ids]
+    assert [w.offending_ids[0] for w in hotel] == [quiet]
+
+    final, warnings = demote_to_warnings(draft, [], report.soft_warnings)
+
+    assert warnings == report.soft_warnings
+    [found] = [t for t in final.tradeoffs if "H-ATH-2" in t.issue]
+    assert found.traveler_id == quiet
+    assert "סבבים" not in found.reason  # it was never a matter of rounds
 
 
 def _builders(scenario):

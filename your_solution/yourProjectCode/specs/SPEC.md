@@ -431,7 +431,7 @@ The reviewer's only name is `compliance` (agent, trace and documents). `HardOutp
 - `SOFT_WISH`: `"טבע"`, `"חיי לילה"` or `"שקט"` (hotel) unmet. It is a `WARNING` only when code proves, from lower bounds, that the chosen destination cannot meet it under the hard rules (no quiet accessible hotel, or no activity of the category that is open, accessible, inside the travel window of any transport and affordable). Otherwise, a forgotten wish included, it is `QUALITY_REVISE`.
 - **Known limit:** `compliance` is code only. It does not check whether free text (`tradeoffs`, summaries) is true. `roles.md` and `rules.md` say so.
 
-**Quality next to a hard violation:** quality checks run on the same draft as the hard checks. They are skipped only when the draft has a `GROUNDING` violation, a date or time that cannot be parsed, or a budget violation, because the notes would then crash or mislead.
+**Quality next to a hard violation:** quality checks run on the same draft as the hard checks. They are skipped only when the draft has a `DESTINATION` violation (compliance stops there, so later errors stay unreported), a `GROUNDING` violation, a date or time that cannot be parsed, or a budget violation, because the notes would then crash or mislead.
 
 **Revision brief:** findings with the same severity, code, sorted dates and sorted non-traveler ids become one line with the list of travelers. `HARD_VETO` lines come first. The rejection log sent with it holds earlier rounds only.
 

@@ -215,10 +215,61 @@ def test_thinking_level_is_sent_and_is_part_of_the_cache_key(tmp_path, monkeypat
     assert sent == ["LOW", "HIGH"]
 
 
-def test_thinking_level_comes_from_env(monkeypatch) -> None:
-    monkeypatch.setenv("LLM_THINKING_LEVEL", "medium")
+def test_std_51_thinking_level_per_role_and_env_override(monkeypatch) -> None:
+    roles = ("itinerary", "budget", "travel_agent")
+    monkeypatch.delenv("LLM_THINKING_LEVEL", raising=False)
+    assert [load_config(env_file=None).thinking_for(r) for r in roles] == ["medium", "low", "low"]
+    monkeypatch.setenv("LLM_THINKING_LEVEL", "high")
+    assert [load_config(env_file=None).thinking_for(r) for r in roles] == ["high"] * 3
 
-    assert load_config(env_file=None).thinking_level == "medium"
+
+def _fake_sdk(monkeypatch, finish_reason=None) -> list[dict[str, Any]]:
+    from google import genai
+    from google.genai import types
+
+    sent: list[dict[str, Any]] = []
+
+    class FakeClient:
+        def __init__(self, **kwargs: Any) -> None:
+            self.models = self
+
+        def generate_content(self, **kwargs: Any):
+            sent.append(kwargs)
+            reason = finish_reason and types.FinishReason[finish_reason]
+            candidate = types.Candidate(
+                content=types.Content(parts=[types.Part(text='{"answer": "ok"}')]),
+                finish_reason=reason,
+            )
+            return types.GenerateContentResponse(candidates=[candidate])
+
+    monkeypatch.setattr(genai, "Client", FakeClient)
+    return sent
+
+
+def test_std_51_each_role_sends_its_model_level_and_schema(monkeypatch) -> None:
+    sent = _fake_sdk(monkeypatch, "STOP")
+    config = AppConfig(gemini_api_key="k", gemini_model="m", role_models={"budget": "b"})
+    client = LLMClient(config=config)
+    for role in ("budget", "itinerary"):
+        client.generate_structured("p", SampleOut, role=role)
+
+    assert [s["model"] for s in sent] == ["b", "m"]
+    configs = [s["config"] for s in sent]
+    assert [c.thinking_config.thinking_level.value for c in configs] == ["LOW", "MEDIUM"]
+    assert all(c.response_schema is SampleOut for c in configs)
+    assert all(c.max_output_tokens is None for c in configs)
+
+
+def test_std_51_truncated_answer_stops_without_repair_or_retry(monkeypatch, tmp_path) -> None:
+    sent = _fake_sdk(monkeypatch, "MAX_TOKENS")
+    config = AppConfig(gemini_api_key="k", gemini_model="m", role_models={})
+    client = LLMClient(config=config, cache=ResponseCache(tmp_path))
+    with pytest.raises(TripQuestError) as exc:
+        client.generate_structured("p", SampleOut, role="itinerary")
+
+    assert exc.value.code == "ERR_LLM_OUTPUT_TRUNCATED"
+    assert (len(sent), client.logical_calls, client.http_retries) == (1, 1, 0)
+    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.parametrize("error", [httpx.ConnectError("down"), ConnectionResetError("reset")])

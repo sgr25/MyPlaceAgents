@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import re
 from datetime import date, timedelta
 
-from src.models import ComplianceReport, PlanDraft, Scenario, TradeoffItem, Traveler, ViolationDetail
+from src.models import ComplianceReport, PlanDraft, Scenario, Traveler, ViolationDetail
 from src.tools.budget_calc import compute_budget
 from src.tools.compliance_check import (
     WISH_NATURE,
@@ -13,6 +12,7 @@ from src.tools.compliance_check import (
     WISH_QUIET,
     validate_compliance,
 )
+from src.tools.eligibility import breaks_diet, opening_hours, too_many_steps
 from src.tools.preflight import can_afford, preflight_check
 from src.world import WorldRepository
 
@@ -26,10 +26,7 @@ def _tmin(value: str) -> int:
 
 
 def _opening(activity: dict, weekday: str) -> tuple[int, int]:
-    start, end = activity.get("hours_override", {}).get(weekday) or (
-        activity["open"],
-        activity["close"],
-    )
+    start, end = opening_hours(activity, weekday)
     return _tmin(start), _tmin(end)
 
 
@@ -43,14 +40,6 @@ def _fits(activity: dict, weekday: str, low: int, high: int, busy: list[tuple[in
                 return True
         cursor = max(cursor, busy_end)
     return cursor + activity["duration_min"] <= limit
-
-
-def mentions(tradeoff: TradeoffItem, traveler_id: str, ref: str) -> bool:
-    """A tradeoff covers a finding when it names the traveler and the id, with a reason."""
-    if tradeoff.traveler_id != traveler_id or not tradeoff.reason.strip():
-        return False
-    text = f"{tradeoff.issue} {tradeoff.decision} {tradeoff.reason}"
-    return re.search(rf"(?<![A-Za-z0-9]){re.escape(ref)}(?![0-9])", text) is not None
 
 
 class _Trip:
@@ -87,9 +76,7 @@ class _Trip:
         old = self.world.activities_by_id[current.activity_id] if current else None
         table = set(current.traveler_ids) if current else set()
         table.add(traveler.id)
-        vegetarian_table = any(
-            t.dietary == "vegetarian" for t in self.scenario.travelers if t.id in table
-        )
+        diners = [t for t in self.scenario.travelers if t.id in table]
         busy = [
             (_tmin(i.start), _tmin(i.end))
             for i in self.mine(traveler.id, day)
@@ -105,9 +92,9 @@ class _Trip:
                 continue
             if old and food != (old["category"] == "food"):
                 continue
-            if traveler.max_steps is not None and activity["steps"] > traveler.max_steps:
+            if too_many_steps(activity, traveler):
                 continue
-            if food and vegetarian_table and not activity["vegetarian_ok"]:
+            if any(breaks_diet(activity, t) for t in diners):
                 continue
             if activity["category"] == "nightlife" and WISH_QUIET in traveler.wishes:
                 continue
@@ -154,7 +141,7 @@ class _Trip:
         return [
             h
             for h in self.world.hotels_by_city[self.dest]
-            if traveler.max_steps is None or h["steps"] <= traveler.max_steps
+            if not too_many_steps(h, traveler)
         ]
 
     def _cheapest_share(self, hotels: list[dict]) -> int:
@@ -199,7 +186,7 @@ class _Trip:
                 if (
                     activity["category"] == category
                     and weekday in activity["days"]
-                    and (traveler.max_steps is None or activity["steps"] <= traveler.max_steps)
+                    and not too_many_steps(activity, traveler)
                     and self._affordable(traveler, share, activity["price_pp"])
                     and _fits(activity, weekday, low, high, [])
                 ):
@@ -208,8 +195,7 @@ class _Trip:
 
     def quiet_hotel_possible(self, traveler: Traveler) -> bool:
         def allowed(hotel: dict, person: Traveler) -> bool:
-            steps_ok = person.max_steps is None or hotel["steps"] <= person.max_steps
-            return steps_ok and (person.id != traveler.id or hotel["quiet"])
+            return not too_many_steps(hotel, person) and (person.id != traveler.id or hotel["quiet"])
 
         if "budget" in self.relax:
             return any(allowed(h, traveler) for h in self.world.hotels_by_city[self.dest])
@@ -229,9 +215,21 @@ def check_quality(
     notes: list[ViolationDetail] = []
     warnings: list[ViolationDetail] = []
 
-    def add(code: str, message: str, ids: list[str], target: str = "itinerary", level="QUALITY_REVISE"):
+    def add(
+        code: str,
+        message: str,
+        ids: list[str],
+        dates: list[str],
+        target: str = "itinerary",
+        level: str = "QUALITY_REVISE",
+    ) -> None:
         finding = ViolationDetail(
-            code=code, severity=level, target_agent=target, message_he=message, offending_ids=ids
+            code=code,
+            severity=level,
+            target_agent=target,
+            message_he=message,
+            offending_ids=ids,
+            dates=dates,
         )
         (notes if level == "QUALITY_REVISE" else warnings).append(finding)
 
@@ -241,15 +239,20 @@ def check_quality(
             continue
         earlier: set[str] = set()
         done: list[dict] = []
+        days_with: dict[str, list[str]] = {}
         for day in trip.dates:
+            for aid in {i.activity_id for i in trip.mine(tid, day)}:
+                days_with.setdefault(aid, []).append(day.isoformat())
+        for day in trip.dates:
+            on_day = [day.isoformat()]
             items = sorted(trip.mine(tid, day), key=lambda i: i.start)
             if not items and trip.start < day < trip.end:
                 ids = [tid, day.isoformat()]
                 if trip.has_alternative(traveler, day):
-                    add("EMPTY_DAY", f"ל{name} אין פעילות ביום אמצע", ids)
+                    add("EMPTY_DAY", f"ל{name} אין פעילות ביום אמצע", ids, on_day)
                 elif trip.has_alternative(traveler, day, ignore_budget=True):
                     message = f"ל{name} אין פעילות ביום אמצע, כי לא נשאר תקציב לפעילות מתאימה"
-                    add("EMPTY_DAY", message, ids, level="WARNING")
+                    add("EMPTY_DAY", message, ids, on_day, level="WARNING")
             today: set[str] = set()
             for item in items:
                 aid = item.activity_id
@@ -257,11 +260,13 @@ def check_quality(
                 done.append(activity)
                 if aid in today:
                     if trip.has_alternative(traveler, day, item):
-                        add("DUPLICATE_SAME_DAY", f"{name}: אותה פעילות פעמיים ביום", [tid, aid])
+                        add("DUPLICATE_SAME_DAY", f"{name}: אותה פעילות פעמיים ביום", [tid, aid], on_day)
                 elif aid in earlier and trip.has_alternative(traveler, day, item):
-                    add("REPEAT_ACTIVITY", f"{name}: פעילות שחוזרת אף שיש חלופה", [tid, aid])
+                    message = f"{name}: פעילות שחוזרת אף שיש חלופה"
+                    add("REPEAT_ACTIVITY", message, [tid, aid], days_with[aid])
                 if activity["category"] == "nightlife" and WISH_QUIET in traveler.wishes:
-                    add("QUIET_NIGHTLIFE", f"{name} ביקש/ה שקט ומשובץ/ת לבילוי לילה", [tid, aid])
+                    message = f"{name} ביקש/ה שקט ומשובץ/ת לבילוי לילה"
+                    add("QUIET_NIGHTLIFE", message, [tid, aid], on_day)
                 today.add(aid)
             earlier |= today
 
@@ -272,6 +277,7 @@ def check_quality(
                     "SOFT_WISH",
                     f"הרצון '{wish}' של {name} לא מולא",
                     [tid, category],
+                    [],
                     level="QUALITY_REVISE" if possible else "WARNING",
                 )
         if WISH_QUIET in traveler.wishes:
@@ -286,10 +292,31 @@ def check_quality(
                     "SOFT_WISH",
                     f"{name} ביקש/ה שקט והמלון אינו שקט",
                     [tid, noisy[0]],
+                    [],
                     target="budget",
                     level="QUALITY_REVISE" if trip.quiet_hotel_possible(traveler) else "WARNING",
                 )
     return notes, warnings
+
+
+# After these the quality checks would crash or mislead (SPEC §6).
+BLOCKS_QUALITY = {"DESTINATION", "GROUNDING", "BUDGET_GROUP", "BUDGET_PERSONAL"}
+
+
+def _is_readable(draft: PlanDraft) -> bool:
+    """Can every date and time in the draft be parsed?"""
+    try:
+        for booking in draft.transport:
+            date.fromisoformat(booking.date)
+        for booking in draft.lodging:
+            date.fromisoformat(booking.check_in), date.fromisoformat(booking.check_out)
+        for day in draft.days:
+            date.fromisoformat(day.date)
+            for item in day.items:
+                _tmin(item.start), _tmin(item.end)
+    except ValueError:
+        return False
+    return True
 
 
 def review_draft(
@@ -298,10 +325,12 @@ def review_draft(
     draft: PlanDraft,
     relax: set[str] | None = None,
 ) -> ComplianceReport:
-    """All code checks on one draft. Quality runs only when nothing is vetoed."""
+    """All code checks on one draft, so every issue surfaces together."""
     report = validate_compliance(world, scenario, draft, relax)
     hard = [*report.hard_violations, *compute_budget(world, scenario, draft, relax).violations]
-    notes, warnings = ([], []) if hard else check_quality(world, scenario, draft, relax)
+    notes, warnings = [], []
+    if _is_readable(draft) and not any(v.code in BLOCKS_QUALITY for v in hard):
+        notes, warnings = check_quality(world, scenario, draft, relax)
     return report.model_copy(
         update={"hard_violations": hard, "quality_notes": notes, "soft_warnings": warnings}
     )

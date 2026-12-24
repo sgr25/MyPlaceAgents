@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import re
+
 from src.models import ComplianceReport, PlanDraft, TradeoffItem, ViolationDetail
-from src.tools.quality_check import mentions
 
 
 REPEATS = {"DUPLICATE_SAME_DAY", "REPEAT_ACTIVITY"}
@@ -33,29 +34,54 @@ class BestDraft:
             self.draft, self.report, self.cost, self.round = draft, report, cost, round
 
 
+OUT_OF_ROUNDS = "לא נמצא תיקון שעומד בכל האילוצים בתוך מספר הסבבים"
+WARNING_REASONS = {
+    "EMPTY_DAY": "לא נשאר תקציב לפעילות מתאימה",
+    "SOFT_WISH": "ביעד הזה אי אפשר למלא את הבקשה בתוך האילוצים",
+}
+
+
+def _subject(finding: ViolationDetail, draft: PlanDraft) -> tuple[str | None, str | None]:
+    """(traveler, id). Usually both; a finding may carry only one of them, or neither."""
+    ids = finding.offending_ids
+    traveler_id = ids[0] if ids and ids[0] in draft.traveler_ids else None
+    rest = ids[1:] if traveler_id else ids
+    return traveler_id, rest[0] if rest else None
+
+
+def _names(tradeoff: TradeoffItem, traveler_id: str | None, ref: str | None) -> bool:
+    """Does a tradeoff name this traveler and this id?"""
+    if not traveler_id or not ref or tradeoff.traveler_id != traveler_id:
+        return False
+    text = f"{tradeoff.issue} {tradeoff.decision} {tradeoff.reason}"
+    return re.search(rf"(?<![A-Za-z0-9]){re.escape(ref)}(?![0-9])", text) is not None
+
+
+def _tradeoff(finding: ViolationDetail, draft: PlanDraft, reason: str) -> TradeoffItem:
+    traveler_id, ref = _subject(finding, draft)
+    details = ", ".join(dict.fromkeys([*([ref] if ref else []), *finding.dates]))
+    return TradeoffItem(
+        traveler_id=traveler_id,
+        issue=f"{finding.message_he} ({details})" if details else finding.message_he,
+        decision="התוכנית נשארת כפי שהיא",
+        reason=reason,
+    )
+
+
 def demote_to_warnings(
-    draft: PlanDraft, notes: list[ViolationDetail]
+    draft: PlanDraft,
+    notes: list[ViolationDetail],
+    warnings: list[ViolationDetail] | None = None,
 ) -> tuple[PlanDraft, list[ViolationDetail]]:
-    """Turns open notes into WARNINGs and records a tradeoff where none covers one."""
-    tradeoffs = list(draft.tradeoffs)
-    for note in notes:
-        # Usually [traveler, id]; a note may carry only one of them, or neither.
-        ids = note.offending_ids
-        traveler_id = ids[0] if ids and ids[0] in draft.traveler_ids else None
-        rest = ids[1:] if traveler_id else ids
-        ref = rest[0] if rest else None
-        issue = f"{note.message_he} ({ref})" if ref else note.message_he
-        if traveler_id and ref and any(mentions(t, traveler_id, ref) for t in tradeoffs):
-            continue
-        if any(t.traveler_id == traveler_id and t.issue == issue for t in tradeoffs):
-            continue
-        tradeoffs.append(
-            TradeoffItem(
-                traveler_id=traveler_id,
-                issue=issue,
-                decision="התוכנית נשארת כפי שהיא",
-                reason="לא נמצא תיקון שעומד בכל האילוצים בתוך מספר הסבבים",
-            )
-        )
-    warnings = [note.model_copy(update={"severity": "WARNING"}) for note in notes]
-    return draft.model_copy(update={"tradeoffs": tradeoffs}), warnings
+    """Closes the returned plan: open notes become WARNINGs, and code writes the tradeoff of
+    every open finding, replacing a model tradeoff about the same traveler and id."""
+    warnings = warnings or []
+    subjects = [_subject(f, draft) for f in [*notes, *warnings]]
+    written = [_tradeoff(n, draft, OUT_OF_ROUNDS) for n in notes]
+    written += [_tradeoff(w, draft, WARNING_REASONS.get(w.code, OUT_OF_ROUNDS)) for w in warnings]
+    unique = [t for n, t in enumerate(written) if t not in written[:n]]
+    kept = [
+        t for t in draft.tradeoffs if t not in unique and not any(_names(t, *s) for s in subjects)
+    ]
+    demoted = [note.model_copy(update={"severity": "WARNING"}) for note in notes]
+    return draft.model_copy(update={"tradeoffs": [*kept, *unique]}), [*demoted, *warnings]

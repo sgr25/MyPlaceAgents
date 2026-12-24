@@ -9,6 +9,7 @@ from itertools import product
 
 from src.models import DestinationFeasibility, Scenario, Traveler, ViolationDetail
 from src.tools.compliance_check import WISH_QUIET
+from src.tools.eligibility import too_many_steps
 from src.world import WorldRepository
 
 DOW = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -40,7 +41,7 @@ def _blocker(code: str, message: str, offending: list[str], target: str = "budge
 
 
 def _hotel_ok(hotel: dict, traveler: Traveler) -> bool:
-    return traveler.max_steps is None or int(hotel["steps"]) <= traveler.max_steps
+    return not too_many_steps(hotel, traveler)
 
 
 def _room_options(hotel: dict, people: list[Traveler], nights: int) -> list[tuple[int, dict[str, int]]]:

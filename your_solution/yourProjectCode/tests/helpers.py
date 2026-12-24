@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from src.models import PlanDraft, Scenario
 
 
@@ -145,3 +148,25 @@ def day(date: str, *items: tuple[str, str, str, list[str]]) -> dict:
             {"activity_id": a, "start": s, "end": e, "traveler_ids": ids} for a, s, e, ids in items
         ],
     }
+
+
+S3_RUN1 = (
+    Path(__file__).resolve().parents[2]
+    / "stage1-single-agent" / "runs" / "s3_run1" / "trip_plan_s3.json"
+)
+
+
+def stage1_overlap_draft(**first_item) -> PlanDraft:
+    """The real Stage 1 plan s3_run1 with one change: lunch on 22.3 starts an hour earlier.
+
+    `first_item` changes the first activity of the trip instead.
+    """
+    plan = json.loads(S3_RUN1.read_text(encoding="utf-8"))
+    lunch = plan["days"][1]["items"][1]
+    assert (lunch["activity_id"], lunch["start"]) == ("A-ETH-06", "13:30")
+    if first_item:
+        plan["days"][0]["items"][0].update(first_item)
+    else:
+        lunch.update(start="12:30", end="14:00")
+    plan.setdefault("documents", [])
+    return PlanDraft.model_validate({k: v for k, v in plan.items() if k in PlanDraft.model_fields})

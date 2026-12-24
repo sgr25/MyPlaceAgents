@@ -13,12 +13,13 @@ import httpx
 from pydantic import BaseModel
 
 from src.cache import ResponseCache
-from src.config import AppConfig
+from src.config import DEFAULT_THINKING, AppConfig
 from src.errors import (
     ERR_CIRCUIT_BREAKER_TRIPPED,
     ERR_DAILY_QUOTA,
     ERR_LLM_API_FATAL,
     ERR_LLM_API_TRANSIENT,
+    ERR_LLM_OUTPUT_TRUNCATED,
     ERR_LLM_SCHEMA_VIOLATION,
     ERR_RETRY_LIMIT,
     TripQuestError,
@@ -96,7 +97,10 @@ class LLMClient:
             timeout_sec = config.llm_timeout_sec if config else 180.0
         self.temperature = temperature
         self.timeout_sec = timeout_sec
-        self.thinking_level = thinking_level or (config.thinking_level if config else "low")
+        self.thinking_level = (
+            thinking_level or (config.thinking_level if config else None) or DEFAULT_THINKING
+        )
+        self._explicit_thinking = thinking_level
         self.model = model or (config.gemini_model if config else "gemini-3.8-flash")
         self._generate_fn = generate_fn or self._sdk_generate
 
@@ -132,6 +136,7 @@ class LLMClient:
         config_kwargs: dict[str, Any] = {
             "temperature": kwargs.get("temperature", self.temperature),
             "response_mime_type": "application/json",
+            "response_schema": kwargs.get("response_schema"),
             "thinking_config": types.ThinkingConfig(
                 thinking_level=kwargs.get("thinking_level", self.thinking_level)
             ),
@@ -141,9 +146,14 @@ class LLMClient:
             contents=prompt,
             config=types.GenerateContentConfig(**config_kwargs),
         )
+        candidates = getattr(response, "candidates", None) or []
+        if candidates and candidates[0].finish_reason == types.FinishReason.MAX_TOKENS:
+            raise TripQuestError(
+                ERR_LLM_OUTPUT_TRUNCATED, "the answer was cut off by the token limit"
+            )
         return response.text or ""
 
-    def _call_once(self, prompt: str) -> str:
+    def _call_once(self, prompt: str, **settings: Any) -> str:
         """One logical call. Transient HTTP errors are retried on a separate budget."""
         if self.logical_calls >= self.max_logical_calls:
             raise TripQuestError(
@@ -152,7 +162,7 @@ class LLMClient:
             )
         self.logical_calls += 1
         try:
-            return self._send(prompt)
+            return self._send(prompt, **settings)
         finally:
             self._log_counters()
 
@@ -160,7 +170,7 @@ class LLMClient:
         key = self._config.gemini_api_key if self._config else None
         return text.replace(key, "<api-key>") if key else text
 
-    def _send(self, prompt: str) -> str:
+    def _send(self, prompt: str, **settings: Any) -> str:
         for attempt in range(3):
             self.http_attempts += 1
             try:
@@ -168,8 +178,7 @@ class LLMClient:
                     prompt,
                     temperature=self.temperature,
                     timeout_sec=self.timeout_sec,
-                    model=self.model,
-                    thinking_level=self.thinking_level,
+                    **settings,
                 )
             except TripQuestError:
                 raise
@@ -191,15 +200,21 @@ class LLMClient:
         payload = json.loads(_strip_fences(raw))
         return schema.model_validate(payload)
 
-    def generate_structured(self, prompt: str, schema: type[T]) -> T:
+    def generate_structured(self, prompt: str, schema: type[T], role: str | None = None) -> T:
+        """`role` picks the model and thinking level of that agent."""
+        model, thinking = self.model, self.thinking_level
+        if role and self._config:
+            model = self._config.model_for(role)
+            thinking = self._explicit_thinking or self._config.thinking_for(role)
+        settings = {"model": model, "thinking_level": thinking, "response_schema": schema}
         key = None
         if self.cache:
             key = self.cache.key(
-                self.model,
+                model,
                 prompt,
                 self.temperature,
                 schema.model_json_schema(),
-                self.thinking_level,
+                thinking,
             )
             cached = self.cache.get(key)
             if cached is not None:
@@ -211,7 +226,7 @@ class LLMClient:
                     self.cache_hits += 1
                     self._log_counters()
                     return result
-        raw = self._call_once(prompt)
+        raw = self._call_once(prompt, **settings)
         try:
             result = self._parse(raw, schema)
         except ValueError as invalid:
@@ -219,7 +234,7 @@ class LLMClient:
                 f"{prompt}\n\nThe previous response was invalid: {invalid}\n"
                 f"Return ONLY valid JSON for this schema:\n{schema.model_json_schema()}"
             )
-            raw = self._call_once(repair_prompt)
+            raw = self._call_once(repair_prompt, **settings)
             try:
                 result = self._parse(raw, schema)
             except ValueError as exc:

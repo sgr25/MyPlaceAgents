@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import calendar
 from datetime import date, timedelta
+from functools import partial
 
 from src.models import (
     ComplianceReport,
@@ -12,6 +13,7 @@ from src.models import (
     TimeWindow,
     ViolationDetail,
 )
+from src.tools.eligibility import breaks_diet, opening_hours, too_many_steps
 from src.world import WorldRepository
 
 DOW = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -40,19 +42,13 @@ def add_months(value: date, months: int) -> date:
     return date(year, month, min(value.day, calendar.monthrange(year, month)[1]))
 
 
-def _hours_for(activity: dict, day: str) -> tuple[str, str]:
-    override = activity.get("hours_override", {}).get(day)
-    if override:
-        return override[0], override[1]
-    return activity["open"], activity["close"]
-
-
 def _violation(
     code: str,
     message: str,
     offending: list[str],
     target: str,
     severity: str = "HARD_VETO",
+    dates: list[str] | None = None,
 ) -> ViolationDetail:
     return ViolationDetail(
         code=code,  # type: ignore[arg-type]
@@ -60,6 +56,7 @@ def _violation(
         target_agent=target,  # type: ignore[arg-type]
         message_he=message,
         offending_ids=offending,
+        dates=dates or [],
     )
 
 
@@ -178,7 +175,13 @@ def validate_compliance(
             continue
         if _dow(booked) not in item["days"]:
             hard.append(
-                _violation("TRANSPORT", f"{item['id']} לא פועל בתאריך {booking.date}", [item["id"]], "budget")
+                _violation(
+                    "TRANSPORT",
+                    f"{item['id']} לא פועל בתאריך {booking.date}",
+                    [item["id"]],
+                    "budget",
+                    dates=[booking.date],
+                )
             )
         want = start if item["direction"] == "outbound" else end
         if booked != want:
@@ -188,6 +191,7 @@ def validate_compliance(
                     f"{item['id']} צריך להיות ב-{want.isoformat()}",
                     [item["id"]],
                     "budget",
+                    dates=[booking.date],
                 )
             )
         for tid in booking.traveler_ids:
@@ -208,7 +212,7 @@ def validate_compliance(
                 )
                 depart[tid] = _tmin(item["depart"]) - buf - int(dest["transfer_min"])
     for tid in ids:
-        for direction in ("outbound", "return"):
+        for direction, travel_day in (("outbound", start), ("return", end)):
             count = len(seen.get((tid, direction), []))
             if count != 1:
                 hard.append(
@@ -217,6 +221,7 @@ def validate_compliance(
                         f"למטייל {tid} יש {count} כרטיסי {direction}",
                         [tid],
                         "budget",
+                        dates=[travel_day.isoformat()],
                     )
                 )
         windows[tid] = TimeWindow(
@@ -284,7 +289,7 @@ def validate_compliance(
                     not_travelling(tid, "לינה")
                     continue
                 traveler = travelers[tid]
-                if traveler.max_steps is not None and int(hotel["steps"]) > traveler.max_steps:
+                if too_many_steps(hotel, traveler):
                     hard.append(
                         _violation(
                             "STEPS",
@@ -307,6 +312,7 @@ def validate_compliance(
                         f"למטייל {tid} יש {count} מיטות בלילה של {night.isoformat()}",
                         [tid],
                         "budget",
+                        dates=[night.isoformat()],
                     )
                 )
 
@@ -317,26 +323,27 @@ def validate_compliance(
         except ValueError:
             hard.append(_violation("TIMING", "תאריך פעילות לא תקין", [day.date], "itinerary"))
             continue
+        on_day = partial(_violation, dates=[day.date])
         if not (start <= day_date <= end):
             hard.append(
-                _violation("TIMING", f"{day.date} מחוץ לטיול", [day.date], "itinerary")
+                on_day("TIMING", f"{day.date} מחוץ לטיול", [day.date], "itinerary")
             )
         weekday = _dow(day_date)
         for item in day.items:
             activity = world.activities_by_id.get(item.activity_id)
             if activity is None:
                 hard.append(
-                    _violation("GROUNDING", f"פעילות לא קיימת: {item.activity_id}", [item.activity_id], "itinerary")
+                    on_day("GROUNDING", f"פעילות לא קיימת: {item.activity_id}", [item.activity_id], "itinerary")
                 )
                 continue
             if activity["city"] != dest_code:
                 hard.append(
-                    _violation("GROUNDING", f"{activity['id']} נמצאת ביעד אחר", [activity["id"]], "itinerary")
+                    on_day("GROUNDING", f"{activity['id']} נמצאת ביעד אחר", [activity["id"]], "itinerary")
                 )
                 continue
             if weekday not in activity["days"]:
                 hard.append(
-                    _violation(
+                    on_day(
                         "ACTIVITY_CLOSED",
                         f"{activity['id']} סגורה ביום {weekday}",
                         [activity["id"]],
@@ -344,17 +351,17 @@ def validate_compliance(
                     )
                 )
                 continue
-            open_at, close_at = _hours_for(activity, weekday)
+            open_at, close_at = opening_hours(activity, weekday)
             try:
                 start_min, end_min = _tmin(item.start), _tmin(item.end)
             except ValueError:
                 hard.append(
-                    _violation("ACTIVITY_HOURS", f"שעות לא תקינות ב-{activity['id']}", [activity["id"]], "itinerary")
+                    on_day("ACTIVITY_HOURS", f"שעות לא תקינות ב-{activity['id']}", [activity["id"]], "itinerary")
                 )
                 continue
             if start_min < _tmin(open_at) or end_min > _tmin(close_at):
                 hard.append(
-                    _violation(
+                    on_day(
                         "ACTIVITY_HOURS",
                         f"{activity['id']} פתוחה {open_at}-{close_at}",
                         [activity["id"]],
@@ -363,7 +370,7 @@ def validate_compliance(
                 )
             if end_min - start_min < int(activity["duration_min"]):
                 hard.append(
-                    _violation(
+                    on_day(
                         "ACTIVITY_DURATION",
                         f"{activity['id']} דורשת לפחות {activity['duration_min']} דקות",
                         [activity["id"]],
@@ -372,31 +379,27 @@ def validate_compliance(
                 )
             if not item.traveler_ids:
                 hard.append(
-                    _violation("GROUNDING", f"{activity['id']} בלי משתתפים", [activity["id"]], "itinerary")
+                    on_day("GROUNDING", f"{activity['id']} בלי משתתפים", [activity["id"]], "itinerary")
                 )
             for tid in item.traveler_ids:
                 if tid not in travelers or tid not in ids:
                     hard.append(
-                        _violation("GROUNDING", f"מטייל לא מוכר בפעילות: {tid}", [tid], "itinerary")
+                        on_day("GROUNDING", f"מטייל לא מוכר בפעילות: {tid}", [tid], "itinerary")
                     )
                     continue
                 traveler = travelers[tid]
-                if traveler.max_steps is not None and int(activity["steps"]) > traveler.max_steps:
+                if too_many_steps(activity, traveler):
                     hard.append(
-                        _violation(
+                        on_day(
                             "STEPS",
                             f"{traveler.name} לא יכול לעלות {activity['steps']} מדרגות ב-{activity['id']}",
                             [tid, activity["id"]],
                             "itinerary",
                         )
                     )
-                if (
-                    traveler.dietary == "vegetarian"
-                    and activity["category"] == "food"
-                    and not activity["vegetarian_ok"]
-                ):
+                if breaks_diet(activity, traveler):
                     hard.append(
-                        _violation(
+                        on_day(
                             "DIETARY",
                             f"{traveler.name} צמחוני ו-{activity['id']} לא מתאימה",
                             [tid, activity["id"]],
@@ -405,7 +408,7 @@ def validate_compliance(
                     )
                 if day_date == start and tid in arrive and start_min < arrive[tid]:
                     hard.append(
-                        _violation(
+                        on_day(
                             "TIMING",
                             f"{traveler.name} מגיע רק אחרי תחילת {activity['id']}",
                             [tid, activity["id"]],
@@ -414,7 +417,7 @@ def validate_compliance(
                     )
                 if day_date == end and tid in depart and end_min > depart[tid]:
                     hard.append(
-                        _violation(
+                        on_day(
                             "TIMING",
                             f"{traveler.name} צריך לצאת לפני סוף {activity['id']}",
                             [tid, activity["id"]],
@@ -424,7 +427,7 @@ def validate_compliance(
                 for busy_start, busy_end, busy_id in busy.get((tid, day_date), []):
                     if start_min < busy_end and busy_start < end_min:
                         hard.append(
-                            _violation(
+                            on_day(
                                 "OVERLAP",
                                 f"{traveler.name} בשתי פעילויות באותו זמן",
                                 [tid, busy_id, activity["id"]],

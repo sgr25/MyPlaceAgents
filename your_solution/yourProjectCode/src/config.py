@@ -16,6 +16,8 @@ ROLE_ENV = {
     "budget": "MODEL_BUDGET",
     "itinerary": "MODEL_ITINERARY",
 }
+DEFAULT_THINKING = "low"
+ROLE_THINKING = {"itinerary": "medium"}
 
 
 @dataclass(frozen=True)
@@ -29,10 +31,13 @@ class AppConfig:
     max_http_retries_per_scenario: int = 8
     max_rounds: int = 3
     inter_scenario_sleep_sec: float = 1.0
-    thinking_level: str = "low"
+    thinking_level: str | None = None  # overrides every role when set
 
     def model_for(self, role: str) -> str:
         return self.role_models.get(role) or self.gemini_model
+
+    def thinking_for(self, role: str) -> str:
+        return self.thinking_level or ROLE_THINKING.get(role, DEFAULT_THINKING)
 
 
 def load_config(
@@ -59,5 +64,5 @@ def load_config(
         role_models=role_models,
         llm_timeout_sec=float(timeout_raw) if timeout_raw else 180.0,
         inter_scenario_sleep_sec=sleep_sec,
-        thinking_level=os.getenv("LLM_THINKING_LEVEL") or "low",
+        thinking_level=os.getenv("LLM_THINKING_LEVEL") or None,
     )

@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
+import pytest
+
 from src.models import LogisticsProposal
 from src.tools.budget_calc import compute_budget
 from src.tools.documents import build_documents
@@ -12,6 +16,7 @@ from tests.helpers import (
     codes,
     day,
     eth_draft,
+    stage1_overlap_draft,
     traveler_ids,
     traveler_with_wish,
     vegetarian_traveler,
@@ -193,11 +198,69 @@ def test_wish_is_a_warning_only_when_proven_impossible(world, scenarios) -> None
     assert level(broke, eth_draft(broke), night) == (0, 1)
 
 
-def test_std_28_hard_veto_suppresses_quality_checks(world, scenarios) -> None:
+def test_std_44_quality_runs_next_to_a_hard_violation(world, scenarios) -> None:
+    report = review_draft(world, scenarios["s3"], stage1_overlap_draft())
+    assert [v.code for v in report.hard_violations] == ["OVERLAP"] * 5
+    assert Counter(n.code for n in report.quality_notes) == {
+        "REPEAT_ACTIVITY": 12,
+        "QUIET_NIGHTLIFE": 4,
+    }
+    assert report == review_draft(world, scenarios["s3"], stage1_overlap_draft())
+
+
+@pytest.mark.parametrize(
+    "change", [{"activity_id": "A-ETH-77"}, {"activity_id": "A-LON-01"}, {"start": "soon"}]
+)
+def test_std_44_no_quality_notes_on_a_broken_draft(world, scenarios, change) -> None:
+    report = review_draft(world, scenarios["s3"], stage1_overlap_draft(**change))
+    assert report.hard_violations
+    assert (report.quality_notes, report.soft_warnings) == ([], [])
+
+
+def test_std_44_no_quality_notes_over_budget(world, scenarios) -> None:
+    tight = scenarios["s3"].model_copy(update={"group_budget_ils": 20000})
+    report = review_draft(world, tight, stage1_overlap_draft())
+    assert "BUDGET_GROUP" in codes(report.hard_violations)
+    assert (report.quality_notes, report.soft_warnings) == ([], [])
+
+
+def test_std_44_forbidden_destination_with_an_unknown_id_does_not_crash(world, scenarios) -> None:
+    """Compliance stops at the destination, so the unknown id is never reported."""
+    scenario = scenarios["s3"].model_copy(update={"destinations_allowed": ["LON"]})
+    report = review_draft(world, scenario, stage1_overlap_draft(activity_id="A-ETH-77"))
+    assert codes(report.hard_violations) == {"DESTINATION"}
+
+
+def test_std_45_findings_carry_their_dates(world, scenarios) -> None:
+    report = review_draft(world, scenarios["s3"], stage1_overlap_draft())
+    assert all(v.dates == ["2027-03-22"] for v in report.hard_violations)
+    repeats = {
+        n.offending_ids[1]: n.dates for n in report.quality_notes if n.code == "REPEAT_ACTIVITY"
+    }
+    assert repeats == {
+        "A-ETH-01": ["2027-03-21", "2027-03-23", "2027-03-25"],
+        "A-ETH-08": ["2027-03-22", "2027-03-23", "2027-03-24"],
+    }
+    quiet = [n.dates for n in report.quality_notes if n.code == "QUIET_NIGHTLIFE"]
+    assert quiet == [["2027-03-21"], ["2027-03-22"], ["2027-03-23"], ["2027-03-24"]]
+
+
+def test_std_45_single_day_findings(world, scenarios) -> None:
     scenario = scenarios["s1"]
-    report = review_draft(world, scenario, eth_draft(scenario, lodging=[]))
-    assert "LODGING" in codes(report.hard_violations)
-    assert report.quality_notes == []
+    ids = traveler_ids(scenario)
+    twice = day(
+        "2027-03-08", ("A-ETH-01", "09:00", "12:00", ids), ("A-ETH-01", "13:00", "16:00", ids)
+    )
+    notes, _ = check_quality(world, scenario, eth_draft(scenario, days=[twice]))
+    dates = {(n.code, tuple(n.dates)) for n in notes}
+    assert ("DUPLICATE_SAME_DAY", ("2027-03-08",)) in dates
+    assert ("EMPTY_DAY", ("2027-03-09",)) in dates
+    steps = eth_draft(scenario, days=[day("2027-03-09", ("A-ETH-03", "05:00", "05:10", ids))])
+    hard = review_draft(world, scenario, steps).hard_violations
+    assert {v.code for v in hard} == {"STEPS", "ACTIVITY_HOURS", "ACTIVITY_DURATION"}
+    assert all(v.dates == ["2027-03-09"] for v in hard)
+    beds = review_draft(world, scenario, eth_draft(scenario, lodging=[])).hard_violations
+    assert {d for v in beds for d in v.dates} == {f"2027-03-{n:02d}" for n in range(7, 11)}
 
 
 def test_review_includes_budget_vetoes(world, scenarios) -> None:
@@ -221,7 +284,7 @@ def test_std_32_documents_are_built_by_code(world) -> None:
     [eta] = build_documents(world, "LON", ids)
     assert (eta.doc_id, eta.traveler_ids) == ("DOC-UK-ETA", ids)
     assert build_documents(world, "ETH", ids) == []
-    assert "documents" not in LogisticsProposal.model_fields
+    assert not {"documents", "lodging_tradeoffs"} & set(LogisticsProposal.model_fields)
 
 
 def test_bad_lodging_dates_are_vetoed_not_crashing(world, scenarios) -> None:
