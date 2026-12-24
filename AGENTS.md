@@ -24,3 +24,8 @@
 ## 4. Execution Discipline
 - Work **one Milestone at a time** (M0+M1 -> M2 -> M3 -> M4 -> M5).
 - Stop at the end of each Milestone, report `pytest` results, and wait for user approval before starting the next Milestone.
+
+## 5. Critical Review
+Be critical; challenge the assumptions and instructions I provide. Do not take anything for granted—verify it.
+Do not invent anything.
+If you do not know or are unsure, ask.
