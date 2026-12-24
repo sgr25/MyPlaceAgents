@@ -383,6 +383,25 @@ def test_std_51_every_answer_leaves_a_call_record(monkeypatch, tmp_path) -> None
     assert client.call_records == []
 
 
+def test_network_error_of_the_installed_sdk_is_transient(monkeypatch) -> None:
+    """The real SDK against a closed local port. Newer major versions raise other classes."""
+    from google import genai
+    from google.genai.client import Client
+
+    def local(**kwargs: Any) -> Client:
+        kwargs["http_options"].base_url = "http://127.0.0.1:9"
+        return Client(**kwargs)
+
+    monkeypatch.setattr(genai, "Client", local)
+    config = AppConfig(gemini_api_key="test-key", gemini_model="m", role_models={})
+    client = LLMClient(config=config, max_http_retries=0)
+    with pytest.raises(TripQuestError) as exc:
+        client.generate_structured("hello", SampleOut)
+
+    assert exc.value.code == "ERR_RETRY_LIMIT"  # not ERR_LLM_API_FATAL
+    assert client.http_errors == ["ConnectError"]
+
+
 @pytest.mark.parametrize("error", [httpx.ConnectError("down"), ConnectionResetError("reset")])
 def test_network_drops_are_retried(error: Exception) -> None:
     responses = iter([error, '{"answer": "ok"}'])

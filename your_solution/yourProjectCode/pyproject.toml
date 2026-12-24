@@ -1,10 +1,16 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "trip-quest"
 version = "0.1.0"
 description = "The Trip Quest multi-agent group travel planner"
 requires-python = ">=3.11"
 dependencies = [
-    "google-genai",
+    # Live-tested on 1.73.1. 2.x is untested; 3.12.0 raises httpx2 network errors, which
+    # llm_client does not recognise and would not retry.
+    "google-genai>=1.73.1,<2",
     "httpx",
     "pydantic>=2",
     "python-dotenv",
@@ -12,6 +18,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["src*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

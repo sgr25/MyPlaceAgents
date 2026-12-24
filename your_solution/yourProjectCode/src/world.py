@@ -22,10 +22,6 @@ def default_data_dir() -> Path:
     return _project_root().parents[1] / "instructions_and_data" / "data"
 
 
-def default_scenario_dir() -> Path:
-    return _project_root().parents[1] / "instructions_and_data" / "scenarios"
-
-
 def _load_json(path: Path) -> Any:
     try:
         with path.open(encoding="utf-8") as handle:
