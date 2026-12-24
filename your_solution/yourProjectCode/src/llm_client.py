@@ -7,6 +7,7 @@ import logging
 import re
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, TypeVar
 
 import httpx
@@ -33,6 +34,18 @@ TRANSIENT_STATUS = {429, 500, 502, 503, 504}
 BACKOFF_SECONDS = (30.0, 60.0)
 DAILY_QUOTA = re.compile(r"per\s?day|daily|quota_exceeded", re.I)
 log = logging.getLogger("tripquest.llm")
+
+
+@dataclass(frozen=True)
+class CallRecord:
+    """One answer of the API: what was sent and what it cost. None: the API did not say."""
+
+    model: str
+    thinking_level: str
+    finish_reason: str | None
+    input_tokens: int | None
+    thinking_tokens: int | None
+    output_tokens: int | None
 
 
 def _status_code(exc: BaseException) -> int | None:
@@ -110,6 +123,7 @@ class LLMClient:
         self.http_attempts = 0
         self.http_retries = 0
         self.cache_hits = 0
+        self.call_records: list[CallRecord] = []
 
     def _log_counters(self) -> None:
         log.info(
@@ -133,21 +147,33 @@ class LLMClient:
                 retry_options=types.HttpRetryOptions(attempts=1),
             ),
         )
+        model = kwargs.get("model", self.model)
+        thinking_level = kwargs.get("thinking_level", self.thinking_level)
         config_kwargs: dict[str, Any] = {
             "temperature": kwargs.get("temperature", self.temperature),
             "response_mime_type": "application/json",
             "response_schema": kwargs.get("response_schema"),
-            "thinking_config": types.ThinkingConfig(
-                thinking_level=kwargs.get("thinking_level", self.thinking_level)
-            ),
+            "thinking_config": types.ThinkingConfig(thinking_level=thinking_level),
         }
         response = client.models.generate_content(
-            model=kwargs.get("model", self.model),
+            model=model,
             contents=prompt,
             config=types.GenerateContentConfig(**config_kwargs),
         )
         candidates = getattr(response, "candidates", None) or []
-        if candidates and candidates[0].finish_reason == types.FinishReason.MAX_TOKENS:
+        finish_reason = candidates[0].finish_reason if candidates else None
+        usage = getattr(response, "usage_metadata", None)
+        record = CallRecord(
+            model=model,
+            thinking_level=thinking_level,
+            finish_reason=finish_reason.value if finish_reason else None,
+            input_tokens=getattr(usage, "prompt_token_count", None),
+            thinking_tokens=getattr(usage, "thoughts_token_count", None),
+            output_tokens=getattr(usage, "candidates_token_count", None),
+        )
+        self.call_records.append(record)
+        log.info("llm answer: %s", record)
+        if finish_reason == types.FinishReason.MAX_TOKENS:
             raise TripQuestError(
                 ERR_LLM_OUTPUT_TRUNCATED, "the answer was cut off by the token limit"
             )

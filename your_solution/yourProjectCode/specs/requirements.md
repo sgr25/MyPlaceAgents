@@ -52,7 +52,7 @@ Build an automated, deterministic-guarded multi-agent system ("The Trip Quest") 
 - **FR-18 (Best Hard-Valid Draft):** Keep `best_hard_valid_plan` across rounds and return to it when a later round breaks a hard constraint.
 - **FR-19 (Code-Owned Documents):** `documents` is built by code from the destination rules and the traveler list. No model returns it.
 - **FR-20 (Quota-Safe Execution):** Cap real API attempts per scenario, run scenario by scenario, resume, and cache responses during development (SPEC §7).
-- **FR-21 (Narrative Fallback):** If the `travel_agent` LLM call fails, code writes `violated_constraints` and `question_for_human` from templates.
+- **FR-21 (Narrative Fallback):** If the `travel_agent` LLM call fails, its answer fails the code checks, or planning did not converge (SPEC §6), code writes `violated_constraints` and `question_for_human` from templates.
 
 ### P1 — Secondary
 - **FR-15 (CLI Trace & Cost Summary):** Print a concise terminal summary per scenario showing status, destination, rounds used, total cost vs. budget, personal budget utilization, and LLM call count.
@@ -66,7 +66,7 @@ Build an automated, deterministic-guarded multi-agent system ("The Trip Quest") 
 - **Security & Repo Hygiene:** Public repository. Never commit `.env`, API keys, `.venv/`, `__pycache__/`, `.runs/`, or `context_bundle.txt`. Commit `.env.example` with key names only.
 
 ## Specified, Not Yet Implemented
-Check levels, quality checks, counters, cache, best draft, alternative selection, output guard and resume exist and are tested (T3.0). Still missing: the agents and their prompts, the orchestration loop and its trace, the `run` / `agent` CLI (including `--force` and `--no-cache`), and the narrative fallback. The code sends a `response_schema`, but no live call has confirmed yet that the API accepts it. The Stage 2 decisions that touch the orchestrator are in the spec but not yet in the code (T4.1).
+Check levels, quality checks, counters, cache, best draft, alternative selection, output guard and resume exist and are tested (T3.0), and so do the prompts, the shared agent runner and the narrative with its fallback (T3.1). Still missing: the agent modules, the orchestration loop and its trace, and the `run` / `agent` CLI (including `--force` and `--no-cache`). The code sends a `response_schema`, but no live call has confirmed yet that the API accepts it. The Stage 2 decisions that touch the orchestrator are in the spec but not yet in the code (T4.1).
 
 ## 5. Acceptance Criteria
 1. `pytest -v` passes 100% (unit, contract, mock-integration, repo hygiene) with 0 live API calls required.

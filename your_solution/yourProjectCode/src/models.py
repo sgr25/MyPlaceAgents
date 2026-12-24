@@ -342,3 +342,29 @@ class ComplianceInput(StrictModel):
     scenario: Scenario
     draft: PlanDraft
     relaxes: list[RelaxKey] = Field(default_factory=list)
+
+
+class BlockedDestination(StrictModel):
+    name: str
+    reasons_he: list[str] = Field(min_length=1)  # with the destination name, not its code
+    min_cost_ils: Optional[int] = None
+    over_group_budget_ils: Optional[int] = None  # only with BUDGET_GROUP
+
+
+class NarrativeAlternative(StrictModel):
+    number: int
+    relaxes: list[RelaxKey]
+    destination_name: str
+    not_travelling: list[str] = Field(default_factory=list)            # names
+    total_ils: int
+    group_excess_ils: Optional[int] = None                             # only when over the budget
+    personal_excess_ils: dict[str, int] = Field(default_factory=dict)  # name -> over the cap
+    min_cost_ils: Optional[int] = None                                 # only when budget is relaxed
+    min_cost_quiet_ils: Optional[int] = None
+
+
+class NarrativeInput(StrictModel):
+    organizer_name: Optional[str] = None  # None: use a generic form
+    group_budget_ils: int
+    blocked: list[BlockedDestination] = Field(min_length=1)
+    alternatives: list[NarrativeAlternative] = Field(min_length=2)

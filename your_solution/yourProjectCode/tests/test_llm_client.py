@@ -240,7 +240,10 @@ def _fake_sdk(monkeypatch, finish_reason=None) -> list[dict[str, Any]]:
                 content=types.Content(parts=[types.Part(text='{"answer": "ok"}')]),
                 finish_reason=reason,
             )
-            return types.GenerateContentResponse(candidates=[candidate])
+            usage = types.GenerateContentResponseUsageMetadata(
+                prompt_token_count=11, thoughts_token_count=7, candidates_token_count=5
+            )
+            return types.GenerateContentResponse(candidates=[candidate], usage_metadata=usage)
 
     monkeypatch.setattr(genai, "Client", FakeClient)
     return sent
@@ -270,6 +273,26 @@ def test_std_51_truncated_answer_stops_without_repair_or_retry(monkeypatch, tmp_
     assert exc.value.code == "ERR_LLM_OUTPUT_TRUNCATED"
     assert (len(sent), client.logical_calls, client.http_retries) == (1, 1, 0)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_std_51_every_answer_leaves_a_call_record(monkeypatch, tmp_path) -> None:
+    config = AppConfig(gemini_api_key="k", gemini_model="m", role_models={"budget": "b"})
+    client = LLMClient(config=config, cache=ResponseCache(tmp_path))
+    _fake_sdk(monkeypatch, "STOP")
+    for _ in range(2):  # the second one is a cache hit
+        client.generate_structured("p", SampleOut, role="budget")
+    _fake_sdk(monkeypatch, "MAX_TOKENS")
+    with pytest.raises(TripQuestError):
+        client.generate_structured("p", SampleOut, role="itinerary")
+
+    first, truncated = client.call_records
+    assert (first.model, first.thinking_level, first.finish_reason) == ("b", "low", "STOP")
+    assert (first.input_tokens, first.thinking_tokens, first.output_tokens) == (11, 7, 5)
+    assert (truncated.model, truncated.thinking_level) == ("m", "medium")
+    assert (truncated.finish_reason, truncated.output_tokens) == ("MAX_TOKENS", 5)
+
+    client.new_scenario()
+    assert client.call_records == []
 
 
 @pytest.mark.parametrize("error", [httpx.ConnectError("down"), ConnectionResetError("reset")])

@@ -314,6 +314,29 @@ class ComplianceInput(StrictModel):
     scenario: Scenario
     draft: PlanDraft
     relaxes: list[RelaxKey] = Field(default_factory=list)
+
+class BlockedDestination(StrictModel):
+    name: str
+    reasons_he: list[str] = Field(min_length=1)  # Pre-flight blocker messages, with the name instead of the code
+    min_cost_ils: Optional[int] = None           # Pre-flight
+    over_group_budget_ils: Optional[int] = None  # only with BUDGET_GROUP: min_cost_ils minus the group budget
+
+class NarrativeAlternative(StrictModel):
+    number: int
+    relaxes: list[RelaxKey]
+    destination_name: str
+    not_travelling: list[str] = Field(default_factory=list)              # names
+    total_ils: int                                                       # compute_budget
+    group_excess_ils: Optional[int] = None                               # only when over the group budget
+    personal_excess_ils: dict[str, int] = Field(default_factory=dict)    # name -> amount over the cap
+    min_cost_ils: Optional[int] = None                                   # Pre-flight, only when budget is relaxed
+    min_cost_quiet_ils: Optional[int] = None
+
+class NarrativeInput(StrictModel):
+    organizer_name: Optional[str] = None  # None: use a generic form
+    group_budget_ils: int
+    blocked: list[BlockedDestination] = Field(min_length=1)
+    alternatives: list[NarrativeAlternative] = Field(min_length=2)
 ```
 
 `WorldRepository` is the read-only in-memory index defined in `design.md` §5; it is not a Pydantic output schema.
@@ -339,8 +362,9 @@ class ComplianceInput(StrictModel):
 
 ### 3.4 Shared rules and agent inputs
 - **`src/tools/eligibility.py`:** one function each for effective hours, steps and vegetarian food. `compliance_check.py`, `quality_check.py` and the input builders all use them; no copy of these rules elsewhere.
-- **`src/tools/agent_inputs.py`:** `build_budget_input`, `build_itinerary_input` and `group_findings`. Deterministic, no LLM.
+- **`src/tools/agent_inputs.py`:** `build_budget_input`, `build_itinerary_input`, `build_narrative_input` and `group_findings`. Deterministic, no LLM.
 - **Bottleneck:** a (middle day, traveler) with at most one activity that is open, within steps and diet, and not nightlife for a traveler who wishes `"שקט"`.
+- **`src/orchestrator/narrative.py`:** the narrative call, the checks of its answer and the FR-21 templates (rules in §6).
 - **`middle_days_min_ils`:** the lowest total price of one suitable activity per middle day, all different.
 
 ## 4. CLI Contract & Error Codes
@@ -409,8 +433,9 @@ class ComplianceInput(StrictModel):
 | **STD-48** | Unit (`agent_inputs`) | `s2`, capped traveler, `ETH` | `middle_days_min_ils == 230`. |
 | **STD-49** | Contract (`agent_inputs`) | Inputs of `budget` and `itinerary` for `s1`-`s4` | None of the hidden fields of `design.md` §4.1, and no `notes` or `story` text of the scenario. |
 | **STD-50** | Unit (best draft) | Open findings with a matching, a vague and no model tradeoff; a wish the destination cannot satisfy | One code tradeoff per finding; the matching model tradeoff is replaced. |
-| **STD-51** | Unit (`llm_client`) | Answer cut off by the token limit; thinking level per role | `ERR_LLM_OUTPUT_TRUNCATED` after one call; each role sends its own level and the `response_schema`. |
+| **STD-51** | Unit (`llm_client`) | Answer cut off by the token limit; thinking level per role; call record | `ERR_LLM_OUTPUT_TRUNCATED` after one call; each role sends its own level and the `response_schema`; model, level, `finish_reason` and input, thinking and output tokens are kept for every answer, also a truncated one. |
 | **STD-52** | Hygiene (Stage 3 files) | `agent.md`, `prompts/`, `test_input.json` | Prompt text between fixed markers equals the prompt file, line endings normalised; the input equals what code builds, except the declared overlap of `compliance`. |
+| **STD-53** | Unit (`agent_inputs`, narrative) | `s4` input built by code alone; answers with a number that is not in the input, two questions, or fewer lines than blocked destinations; numbers with separators, dates from a reason and ordinals; non-convergence | The bad answers give the template after one call; the legitimate numbers do not; non-convergence never calls the model. |
 
 ## 6. Check Levels (single source of truth)
 
@@ -439,6 +464,13 @@ The reviewer's only name is `compliance` (agent, trace and documents). `HardOutp
 
 **Open warnings are never silent:** the `summary` of a `compliance` `approve` lists every open `WARNING`, for example a middle day left empty for lack of money. When the returned draft was not approved by `compliance` (notes demoted after the last round, or a return to an earlier draft), `compliance` does not review it again and its last `veto` stands. Instead, the `summary` of the final `travel_agent` `approve` lists every open `WARNING` of that draft, demoted notes included, in addition to their tradeoffs. For an alternative, the final `escalate` lists them.
 
+**Narrative:** the LLM gets `NarrativeInput` only, built by code from Pre-flight, `compute_budget` and the validated alternatives; blockers, minimums and excesses (personal ones included) have no other source. It is called only when Pre-flight found no feasible destination. Non-convergence uses the code template, because no deterministic reason exists that a model could explain. Code checks the answer:
+- `violated_constraints` has exactly one non-blank line per entry of `blocked`.
+- `question_for_human` has exactly one question mark.
+- Every number written in digits in either field appears in the input, as a number or inside a string (a date in a reason, for example). Thousands separators are ignored (`21,305` equals `21305`). The numbers 1..N of the alternatives are part of the input, so ordinal numbering is allowed; the prompt forbids any other count in digits.
+
+If a check or the call fails, the templates of FR-21 are used, with no further call. Then the cost, the excess (group and personal) and the minimum of a budget alternative are appended when missing (STD-41). **Known limit:** code cannot tell whether the model added a reason in words, wrote a number in words, or attached a correct number to the wrong thing.
+
 **Trace:** every `compliance` rejection is logged as `veto`, with a Hebrew summary that starts with the kind of cause: "חוק", "תקציב" or "איכות" (several if several apply). `compliance` is the only agent that logs `veto`. `severity` still decides the outcome: `QUALITY_REVISE` never causes `infeasible`.
 
 **Best draft:** among drafts with no `HARD_VETO`, `best_hard_valid_plan` has the fewest `SOFT_WISH`, `QUIET_NIGHTLIFE` and `EMPTY_DAY` notes; then the fewest distinct `(code, activity_id)` among `DUPLICATE_SAME_DAY` and `REPEAT_ACTIVITY`; then the cheaper, then the newer. A draft with no quality notes is approved at once. If Round 3 breaks a hard constraint, or the call cap is reached, and such a draft exists, it is returned, logged as `revise`, and its notes become `WARNING` with tradeoffs.
@@ -448,7 +480,7 @@ The reviewer's only name is `compliance` (agent, trace and documents). `HardOutp
 ## 7. Quota-Safe Execution
 
 - **Two limits, per scenario:** `MAX_LOGICAL_CALLS=15` model calls (agents, a schema repair and alternatives) and `MAX_HTTP_RETRIES=8` retries of transient errors (`429`, `500`, `502`, `503`, `504`, timeout, `httpx.TransportError`, `ConnectionError`), at most 2 for one call, after 30s and 60s. Both counters are logged separately. Worst case 23 requests, above the free tier's 20 per day. Every other error is `ERR_LLM_API_FATAL` and is not retried. A daily-quota `429` (matched case-insensitively: `per day`, `daily`, `quota_exceeded`) is not retried (`ERR_DAILY_QUOTA`); using up the retry limit raises `ERR_RETRY_LIMIT`.
-- **Spending order:** only `budget`, `itinerary` and the infeasible narrative call the LLM; `compliance` never does. With no revisions a feasible scenario takes 2 calls and an infeasible one 5. `AlternativeSubPipeline` stops at 2 valid alternatives. Each alternative gets at most 2 internal attempts. The worst path (3 failed rounds, 2 alternatives using both attempts, narrative) is 15 calls, with no margin for a schema repair or a failed candidate.
+- **Spending order:** only `budget`, `itinerary` and the infeasible narrative call the LLM; `compliance` never does. With no revisions a feasible scenario takes 2 calls and an infeasible one 5. `AlternativeSubPipeline` stops at 2 valid alternatives. Each alternative gets at most 2 internal attempts. The worst path (3 failed rounds, 2 alternatives using both attempts) is 14 calls, because non-convergence makes no narrative call (§6). That leaves one call for a schema repair, and no margin for a failed candidate.
 - **Limit reached:** return `best_hard_valid_plan` if there is one; otherwise write nothing and exit with the error.
 - **Transient failure (fail-fast):** when a call still fails after its 2 retries (`ERR_LLM_API_TRANSIENT`), the orchestrator stops the scenario at once, makes no further call and writes no output for it, so a later run resumes it. Finished scenarios and cached responses are kept. Exception: if the failing call is the infeasible narrative, which is the last call, templates are used (FR-21).
 - **Call budget:** at least 16 successful calls until the end of Stage 4: 11 for the four scenarios with no revisions (2 + 2 + 2 + 5), 2 for the isolated Stage 3 tests and 3 smoke calls (one per LLM schema: logistics, itinerary, narrative).
@@ -460,3 +492,4 @@ The reviewer's only name is `compliance` (agent, trace and documents). `HardOutp
 - **Model change:** `GEMINI_MODEL` switches to a paid or other model; one final run uses one model for all four scenarios.
 - **Config:** `LLM_TIMEOUT_SEC` (default 180), `LLM_THINKING_LEVEL` (empty by default; when set it overrides every role). Defaults per role: `medium` for `itinerary`, `low` for `budget` and the narrative, to be confirmed by the smoke calls.
 - **Structured output:** every call sends a `response_schema`, and Pydantic still validates the answer. No `max_output_tokens` is set. An answer cut off by the token limit (`finish_reason` `MAX_TOKENS`) raises `ERR_LLM_OUTPUT_TRUNCATED`: no schema repair and no retry.
+- **Call record:** the client keeps, for every answer the API returned, the model and thinking level sent, `finish_reason`, and the input, thinking and output token counts. A cache hit adds no record.

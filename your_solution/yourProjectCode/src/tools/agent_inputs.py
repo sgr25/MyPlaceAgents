@@ -1,7 +1,8 @@
 """Builds exactly what each LLM agent sees (SPEC §2, §3.4). Deterministic, no LLM.
 
 Hidden fields (design §4.1) are left out by construction: nothing is copied from the scenario
-except the typed fields below, never `notes` or `story`.
+except the typed fields below, never `notes` or `story`. `notes` is read in one place, to find
+who organizes the trip, and only the name is passed on.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from datetime import date, timedelta
 
 from src.models import (
     ActivityOption,
+    BlockedDestination,
     Bottleneck,
     BudgetInput,
     BudgetTraveler,
@@ -24,6 +26,8 @@ from src.models import (
     ItineraryTraveler,
     LineOption,
     LogisticsProposal,
+    NarrativeAlternative,
+    NarrativeInput,
     OpenSlot,
     PlanDraft,
     Revision,
@@ -37,6 +41,8 @@ from src.tools.documents import build_documents
 from src.tools.eligibility import breaks_diet, opening_hours, too_many_steps
 from src.tools.preflight import preflight_check
 from src.world import WorldRepository
+
+ORGANIZER = re.compile(r"(?<![א-ת])ה?מארג(?:ן|נת)(?![א-ת])")
 
 
 def _minutes(value: str) -> int:
@@ -266,6 +272,82 @@ def build_itinerary_input(
         bottlenecks=bottlenecks,
         previous=previous,
         revision=revision,
+    )
+
+
+def organizer_name(scenario: Scenario) -> str | None:
+    return next((t.name for t in scenario.travelers if ORGANIZER.search(t.notes or "")), None)
+
+
+def _city_name(world: WorldRepository, city: str) -> str:
+    return world.rules["destinations"][city]["name"]
+
+
+def _blocked(
+    world: WorldRepository, scenario: Scenario, found: DestinationFeasibility
+) -> BlockedDestination:
+    city, name = found.destination, _city_name(world, found.destination)
+    over = None
+    if any(b.code == "BUDGET_GROUP" for b in found.blockers):
+        over = found.min_cost_ils - scenario.group_budget_ils
+    return BlockedDestination(
+        name=name,
+        reasons_he=[
+            re.sub(rf"(?<!\w){re.escape(city)}(?!\w)", lambda _: name, b.message_he)
+            for b in found.blockers
+        ],
+        min_cost_ils=found.min_cost_ils,
+        over_group_budget_ils=over,
+    )
+
+
+def describe_alternatives(
+    world: WorldRepository, scenario: Scenario, chosen: list[tuple[set[str], PlanDraft]]
+) -> list[NarrativeAlternative]:
+    """The validated alternatives in names and money, all of it computed by code."""
+    names = {t.id: t.name for t in scenario.travelers}
+    described = []
+    for number, (relax, draft) in enumerate(chosen, start=1):
+        money = compute_budget(world, scenario, draft, relax)
+        minimum = quiet = None
+        if "budget" in relax:
+            [found] = [
+                f
+                for f in preflight_check(world, scenario, relax, draft.traveler_ids)
+                if f.destination == draft.destination
+            ]
+            minimum, quiet = found.min_cost_ils, found.min_cost_quiet_ils
+        described.append(
+            NarrativeAlternative(
+                number=number,
+                relaxes=sorted(relax),
+                destination_name=_city_name(world, draft.destination),
+                not_travelling=[n for i, n in names.items() if i not in draft.traveler_ids],
+                total_ils=money.total,
+                group_excess_ils=max(-money.remaining_group_ils, 0) or None,
+                personal_excess_ils={
+                    names[i]: -left
+                    for i, left in money.remaining_per_traveler_ils.items()
+                    if left is not None and left < 0
+                },
+                min_cost_ils=minimum,
+                min_cost_quiet_ils=quiet,
+            )
+        )
+    return described
+
+
+def build_narrative_input(
+    world: WorldRepository,
+    scenario: Scenario,
+    preflight: list[DestinationFeasibility],
+    chosen: list[tuple[set[str], PlanDraft]],
+) -> NarrativeInput:
+    return NarrativeInput(
+        organizer_name=organizer_name(scenario),
+        group_budget_ils=scenario.group_budget_ils,
+        blocked=[_blocked(world, scenario, f) for f in preflight if not f.feasible],
+        alternatives=describe_alternatives(world, scenario, chosen),
     )
 
 
