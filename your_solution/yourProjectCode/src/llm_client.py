@@ -35,6 +35,34 @@ BACKOFF_SECONDS = (30.0, 60.0)
 DAILY_QUOTA = re.compile(r"per\s?day|daily|quota_exceeded", re.I)
 log = logging.getLogger("tripquest.llm")
 
+# What the SDK documents as supported in response_json_schema.
+SCHEMA_KEYWORDS = {
+    "$id", "$defs", "$ref", "$anchor", "type", "format", "title", "description", "enum",
+    "items", "prefixItems", "minItems", "maxItems", "minimum", "maximum", "anyOf", "oneOf",
+    "properties", "additionalProperties", "required", "propertyOrdering",
+}
+
+
+def _supported(node: Any) -> Any:
+    if isinstance(node, list):
+        return [_supported(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    kept = {}
+    for key, value in node.items():
+        if key not in SCHEMA_KEYWORDS or ("$ref" in node and not key.startswith("$")):
+            continue
+        if key in ("properties", "$defs"):  # their keys are names, not keywords
+            kept[key] = {name: _supported(item) for name, item in value.items()}
+        else:
+            kept[key] = _supported(value)
+    return kept
+
+
+def api_schema(schema: type[BaseModel]) -> dict[str, Any]:
+    """The schema as the API accepts it. Pydantic still validates against the full one."""
+    return _supported(schema.model_json_schema())
+
 
 @dataclass(frozen=True)
 class CallRecord:
@@ -152,7 +180,7 @@ class LLMClient:
         config_kwargs: dict[str, Any] = {
             "temperature": kwargs.get("temperature", self.temperature),
             "response_mime_type": "application/json",
-            "response_schema": kwargs.get("response_schema"),
+            "response_json_schema": api_schema(kwargs["response_schema"]),
             "thinking_config": types.ThinkingConfig(thinking_level=thinking_level),
         }
         response = client.models.generate_content(

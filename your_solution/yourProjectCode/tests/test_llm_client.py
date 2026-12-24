@@ -4,7 +4,7 @@ from typing import Any
 
 import httpx
 import pytest
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.cache import ResponseCache
 from src.config import AppConfig, load_config
@@ -14,7 +14,8 @@ from src.errors import (
     ERR_LLM_SCHEMA_VIOLATION,
     TripQuestError,
 )
-from src.llm_client import LLMClient
+from src.llm_client import LLMClient, api_schema
+from src.models import ItineraryProposal, LogisticsProposal, TravelAgentNarrative
 
 
 class SampleOut(BaseModel):
@@ -259,8 +260,55 @@ def test_std_51_each_role_sends_its_model_level_and_schema(monkeypatch) -> None:
     assert [s["model"] for s in sent] == ["b", "m"]
     configs = [s["config"] for s in sent]
     assert [c.thinking_config.thinking_level.value for c in configs] == ["LOW", "MEDIUM"]
-    assert all(c.response_schema is SampleOut for c in configs)
+    assert all(c.response_json_schema == api_schema(SampleOut) for c in configs)
+    assert all(c.response_schema is None for c in configs)  # the API allows only one of them
     assert all(c.max_output_tokens is None for c in configs)
+
+
+# Documented by google-genai 1.73.1 for GenerateContentConfig.response_json_schema.
+SUPPORTED = set(
+    "$id $defs $ref $anchor type format title description enum items prefixItems minItems maxItems "
+    "minimum maximum anyOf oneOf properties additionalProperties required propertyOrdering".split()
+)
+
+
+def _schema_nodes(node: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every sub-schema; the keys of `properties` and `$defs` are names, not keywords."""
+    children = [*node.get("properties", {}).values(), *node.get("$defs", {}).values()]
+    children += node.get("anyOf", [])
+    children += [node["items"]] if "items" in node else []
+    return [node, *(found for child in children for found in _schema_nodes(child))]
+
+
+@pytest.mark.parametrize("schema", [LogisticsProposal, ItineraryProposal, TravelAgentNarrative])
+def test_std_51_only_supported_keywords_are_sent(schema) -> None:
+    sent, full = _schema_nodes(api_schema(schema)), _schema_nodes(schema.model_json_schema())
+
+    assert len(sent) == len(full)
+    for ours, original in zip(sent, full, strict=True):
+        assert set(ours) <= SUPPORTED
+        assert set(original) - set(ours) <= {"default"}  # nothing else is lost
+        assert "$ref" not in ours or all(key.startswith("$") for key in ours)
+
+
+def test_api_schema_keeps_names_and_cleans_beside_a_reference() -> None:
+    class Inner(BaseModel):
+        x: int
+
+    class Odd(BaseModel):
+        default: str = "a"  # a field named like a keyword
+        inner: Inner = Field(default=Inner(x=1), description="d")
+
+    sent = api_schema(Odd)
+    assert sent["properties"]["default"] == {"title": "Default", "type": "string"}
+    assert sent["properties"]["inner"] == {"$ref": "#/$defs/Inner"}
+
+
+def test_fields_removed_from_the_sent_schema_are_still_validated_locally() -> None:
+    answers = iter(['{"question_for_human": "?", "extra": 1}', '{"question_for_human": "?"}'])
+    client = LLMClient(generate_fn=lambda prompt, **_: next(answers))
+    assert client.generate_structured("p", TravelAgentNarrative).violated_constraints == []
+    assert client.logical_calls == 2
 
 
 def test_std_51_truncated_answer_stops_without_repair_or_retry(monkeypatch, tmp_path) -> None:

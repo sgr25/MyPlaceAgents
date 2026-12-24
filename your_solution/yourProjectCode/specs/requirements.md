@@ -60,13 +60,13 @@ Build an automated, deterministic-guarded multi-agent system ("The Trip Quest") 
 
 ## 4. Non-Functional Requirements (NFRs)
 - **Latency:** Timeout per LLM API call from `LLM_TIMEOUT_SEC`, default 180 (Stage 1 calls on `gemini-3.8-flash` took 71-148 seconds, so no per-scenario latency target is set).
-- **Determinism:** `temperature = 0.2` and a `thinking_level` per role (SPEC §7) for all LLM calls. Every call sends a `response_schema` and every response is validated with Pydantic. Whether the API accepts the three schemas is not verified yet: one live smoke call per schema when the agents are built.
+- **Determinism:** `temperature = 0.2` and a `thinking_level` per role (SPEC §7) for all LLM calls. Every call sends a `response_json_schema` and every response is validated with Pydantic. Whether the API accepts the three schemas is not verified yet: one live smoke call per schema when the agents are built.
 - **Resilience & Cost Cap:** Per scenario, `MAX_LOGICAL_CALLS=15` model calls and, separately, `MAX_HTTP_RETRIES=8` retries of transient errors (`429`, `500`, `502`, `503`, `504`, timeout, `httpx.TransportError`, `ConnectionError`) with backoff (`30s`, `60s`, at most 2 per call); any other error is fatal and not retried; max 1 schema-repair call on invalid JSON (SPEC §7). The free tier of `gemini-3.8-flash` was observed to allow 20 requests per day.
 - **Atomic File Writes:** Write output JSON files via `.tmp` + `os.replace` only after passing `HardOutputGuard`.
 - **Security & Repo Hygiene:** Public repository. Never commit `.env`, API keys, `.venv/`, `__pycache__/`, `.runs/`, or `context_bundle.txt`. Commit `.env.example` with key names only.
 
 ## Specified, Not Yet Implemented
-Check levels, quality checks, counters, cache, best draft, alternative selection, output guard and resume exist and are tested (T3.0), and so do the prompts, the shared agent runner and the narrative with its fallback (T3.1). Still missing: the agent modules, the orchestration loop and its trace, and the `run` / `agent` CLI (including `--force` and `--no-cache`). The code sends a `response_schema`, but no live call has confirmed yet that the API accepts it. The Stage 2 decisions that touch the orchestrator are in the spec but not yet in the code (T4.1).
+Check levels, quality checks, counters, cache, best draft, alternative selection, output guard and resume exist and are tested (T3.0), and so do the prompts, the shared agent runner and the narrative with its fallback (T3.1). Still missing: the agent modules, the orchestration loop and its trace, and the `run` / `agent` CLI (including `--force` and `--no-cache`). The code sends a `response_json_schema`, but no live call has confirmed yet that the API accepts it. The Stage 2 decisions that touch the orchestrator are in the spec but not yet in the code (T4.1).
 
 ## 5. Acceptance Criteria
 1. `pytest -v` passes 100% (unit, contract, mock-integration, repo hygiene) with 0 live API calls required.
