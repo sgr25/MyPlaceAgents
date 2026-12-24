@@ -163,6 +163,6 @@ def test_config_missing_api_key_raises(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_llm_timeout_comes_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LLM_TIMEOUT_SEC", raising=False)
-    assert load_config(env_file=None).llm_timeout_sec == 180.0
+    assert load_config(env_file=None).llm_timeout_sec == 300.0
     monkeypatch.setenv("LLM_TIMEOUT_SEC", "45")
     assert load_config(env_file=None).llm_timeout_sec == 45.0

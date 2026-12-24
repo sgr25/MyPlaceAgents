@@ -26,7 +26,7 @@ class AppConfig:
     gemini_model: str
     role_models: dict[str, str]
     temperature: float = 0.2
-    llm_timeout_sec: float = 180.0
+    llm_timeout_sec: float = 300.0
     max_logical_calls_per_scenario: int = 15
     max_http_retries_per_scenario: int = 8
     max_rounds: int = 3
@@ -62,7 +62,7 @@ def load_config(
         gemini_api_key=api_key,
         gemini_model=default_model,
         role_models=role_models,
-        llm_timeout_sec=float(timeout_raw) if timeout_raw else 180.0,
+        llm_timeout_sec=float(timeout_raw) if timeout_raw else 300.0,
         inter_scenario_sleep_sec=sleep_sec,
         thinking_level=os.getenv("LLM_THINKING_LEVEL") or None,
     )

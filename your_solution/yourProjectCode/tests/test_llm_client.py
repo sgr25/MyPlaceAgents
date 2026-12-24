@@ -41,7 +41,7 @@ def test_structured_output_parses_valid_json() -> None:
     assert result.answer == "ok"
     assert client.logical_calls == 1
     assert calls[0]["temperature"] == 0.2
-    assert calls[0]["timeout_sec"] == 180.0
+    assert calls[0]["timeout_sec"] == 300.0
 
 
 def test_schema_repair_retries_once_then_succeeds() -> None:
@@ -140,7 +140,7 @@ def test_sdk_call_applies_timeout_and_disables_hidden_retries(monkeypatch) -> No
     config = AppConfig(gemini_api_key="test-key", gemini_model="m", role_models={})
     LLMClient(config=config).generate_structured("hello", SampleOut)
     options = seen["http_options"]
-    assert options.timeout == 180_000  # the SDK takes milliseconds
+    assert options.timeout == 300_000  # the SDK takes milliseconds
     assert options.retry_options.attempts == 1
 
 

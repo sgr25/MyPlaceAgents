@@ -135,7 +135,7 @@ class LLMClient:
         if temperature is None:
             temperature = config.temperature if config else 0.2
         if timeout_sec is None:
-            timeout_sec = config.llm_timeout_sec if config else 180.0
+            timeout_sec = config.llm_timeout_sec if config else 300.0
         self.temperature = temperature
         self.timeout_sec = timeout_sec
         self.thinking_level = (

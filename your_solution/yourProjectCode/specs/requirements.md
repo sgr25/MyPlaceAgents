@@ -59,7 +59,7 @@ Build an automated, deterministic-guarded multi-agent system ("The Trip Quest") 
 - **FR-16 (Per-Role Model Config Hook):** Support optional env vars (`MODEL_BUDGET`, `MODEL_ITINERARY`, `MODEL_TRAVEL_AGENT`) falling back to `GEMINI_MODEL`.
 
 ## 4. Non-Functional Requirements (NFRs)
-- **Latency:** Timeout per LLM API call from `LLM_TIMEOUT_SEC`, default 180 (Stage 1 calls on `gemini-3.8-flash` took 71-148 seconds, so no per-scenario latency target is set).
+- **Latency:** Timeout per LLM API call from `LLM_TIMEOUT_SEC`, default 300 (Stage 1 calls on `gemini-3.8-flash` took 71-148 seconds and the Stage 3 `itinerary` smoke call took 183, so no per-scenario latency target is set).
 - **Determinism:** `temperature = 0.2` and a `thinking_level` per role (SPEC §7) for all LLM calls. Every call sends a `response_json_schema` and every response is validated with Pydantic. Whether the API accepts the three schemas is not verified yet: one live smoke call per schema when the agents are built.
 - **Resilience & Cost Cap:** Per scenario, `MAX_LOGICAL_CALLS=15` model calls and, separately, `MAX_HTTP_RETRIES=8` retries of transient errors (`429`, `500`, `502`, `503`, `504`, timeout, `httpx.TransportError`, `ConnectionError`) with backoff (`30s`, `60s`, at most 2 per call); any other error is fatal and not retried; max 1 schema-repair call on invalid JSON (SPEC §7). The free tier of `gemini-3.8-flash` was observed to allow 20 requests per day.
 - **Atomic File Writes:** Write output JSON files via `.tmp` + `os.replace` only after passing `HardOutputGuard`.
