@@ -120,9 +120,11 @@ class LLMClient:
         model: str | None = None,
         cache: ResponseCache | None = None,
         thinking_level: str | None = None,
+        schema_retries: int = 1,
     ) -> None:
         self._config = config
         self._sleep = sleep_fn or time.sleep
+        self.schema_retries = schema_retries
         def limit(value: int | None, name: str, default: int) -> int:
             if value is not None:
                 return value
@@ -152,6 +154,7 @@ class LLMClient:
         self.http_retries = 0
         self.cache_hits = 0
         self.call_records: list[CallRecord] = []
+        self.http_errors: list[str] = []  # status code, or the exception name without one
 
     def _log_counters(self) -> None:
         log.info(
@@ -203,7 +206,9 @@ class LLMClient:
         log.info("llm answer: %s", record)
         if finish_reason == types.FinishReason.MAX_TOKENS:
             raise TripQuestError(
-                ERR_LLM_OUTPUT_TRUNCATED, "the answer was cut off by the token limit"
+                ERR_LLM_OUTPUT_TRUNCATED,
+                "the answer was cut off by the token limit",
+                raw=response.text or "",
             )
         return response.text or ""
 
@@ -237,6 +242,7 @@ class LLMClient:
             except TripQuestError:
                 raise
             except Exception as exc:  # noqa: BLE001 - mapped to stable error codes
+                self.http_errors.append(str(_status_code(exc) or type(exc).__name__))
                 if _status_code(exc) == 429 and DAILY_QUOTA.search(str(exc)):
                     raise TripQuestError(ERR_DAILY_QUOTA, "daily quota exhausted") from exc
                 if not _is_transient(exc) or attempt == 2:
@@ -254,12 +260,16 @@ class LLMClient:
         payload = json.loads(_strip_fences(raw))
         return schema.model_validate(payload)
 
+    def settings_for(self, role: str | None) -> tuple[str, str]:
+        """(model, thinking level) of an agent."""
+        if role and self._config:
+            thinking = self._explicit_thinking or self._config.thinking_for(role)
+            return self._config.model_for(role), thinking
+        return self.model, self.thinking_level
+
     def generate_structured(self, prompt: str, schema: type[T], role: str | None = None) -> T:
         """`role` picks the model and thinking level of that agent."""
-        model, thinking = self.model, self.thinking_level
-        if role and self._config:
-            model = self._config.model_for(role)
-            thinking = self._explicit_thinking or self._config.thinking_for(role)
+        model, thinking = self.settings_for(role)
         settings = {"model": model, "thinking_level": thinking, "response_schema": schema}
         key = None
         if self.cache:
@@ -280,22 +290,24 @@ class LLMClient:
                     self.cache_hits += 1
                     self._log_counters()
                     return result
-        raw = self._call_once(prompt, **settings)
-        try:
-            result = self._parse(raw, schema)
-        except ValueError as invalid:
-            repair_prompt = (
-                f"{prompt}\n\nThe previous response was invalid: {invalid}\n"
-                f"Return ONLY valid JSON for this schema:\n{schema.model_json_schema()}"
-            )
-            raw = self._call_once(repair_prompt, **settings)
+        request = prompt
+        for retries_left in range(self.schema_retries, -1, -1):
+            raw = self._call_once(request, **settings)
             try:
                 result = self._parse(raw, schema)
-            except ValueError as exc:
-                raise TripQuestError(
-                    ERR_LLM_SCHEMA_VIOLATION,
-                    f"structured output failed schema validation: {exc}",
-                ) from exc
-        if self.cache and key:
-            self.cache.put(key, raw)
-        return result
+            except ValueError as invalid:
+                if not retries_left:
+                    raise TripQuestError(
+                        ERR_LLM_SCHEMA_VIOLATION,
+                        f"structured output failed schema validation: {invalid}",
+                        raw=raw,
+                    ) from invalid
+                request = (
+                    f"{prompt}\n\nThe previous response was invalid: {invalid}\n"
+                    f"Return ONLY valid JSON for this schema:\n{schema.model_json_schema()}"
+                )
+            else:
+                if self.cache and key:
+                    self.cache.put(key, raw)
+                return result
+        raise AssertionError("unreachable")

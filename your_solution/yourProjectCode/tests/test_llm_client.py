@@ -323,6 +323,46 @@ def test_std_51_truncated_answer_stops_without_repair_or_retry(monkeypatch, tmp_
     assert list(tmp_path.iterdir()) == []
 
 
+def test_schema_retries_zero_fails_at_once_and_carries_the_raw_answer() -> None:
+    calls: list[str] = []
+
+    def generate(prompt: str, **_: Any) -> str:
+        calls.append(prompt)
+        return f'{{"wrong": {len(calls)}}}'
+
+    for retries, last in ((0, 1), (1, 2)):
+        calls.clear()
+        client = LLMClient(generate_fn=generate, schema_retries=retries)
+        with pytest.raises(TripQuestError) as exc:
+            client.generate_structured("hello", SampleOut)
+        assert exc.value.code == ERR_LLM_SCHEMA_VIOLATION
+        assert exc.value.raw == f'{{"wrong": {last}}}'
+        assert len(calls) == client.logical_calls == last
+
+
+def test_truncated_answer_carries_its_raw_text(monkeypatch) -> None:
+    _fake_sdk(monkeypatch, "MAX_TOKENS")
+    config = AppConfig(gemini_api_key="k", gemini_model="m", role_models={})
+    with pytest.raises(TripQuestError) as exc:
+        LLMClient(config=config).generate_structured("p", SampleOut)
+    assert exc.value.raw == '{"answer": "ok"}'
+
+
+def test_every_http_error_is_named() -> None:
+    replies = iter([FakeAPIError(503), FakeAPIError(429), TimeoutError("slow")])
+
+    def generate(prompt: str, **_: Any) -> str:
+        raise next(replies)
+
+    client = LLMClient(generate_fn=generate, sleep_fn=lambda _: None)
+    with pytest.raises(TripQuestError) as exc:
+        client.generate_structured("hello", SampleOut)
+    assert client.http_errors == ["503", "429", "TimeoutError"]
+    assert exc.value.raw is None
+    client.new_scenario()
+    assert client.http_errors == []
+
+
 def test_std_51_every_answer_leaves_a_call_record(monkeypatch, tmp_path) -> None:
     config = AppConfig(gemini_api_key="k", gemini_model="m", role_models={"budget": "b"})
     client = LLMClient(config=config, cache=ResponseCache(tmp_path))

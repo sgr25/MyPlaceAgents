@@ -1,0 +1,331 @@
+{
+  "hard_violations": [
+    {
+      "code": "OVERLAP",
+      "severity": "HARD_VETO",
+      "target_agent": "itinerary",
+      "message_he": "נועה בשתי פעילויות באותו זמן",
+      "offending_ids": [
+        "noa",
+        "A-ETH-02",
+        "A-ETH-06"
+      ],
+      "dates": [
+        "2027-03-22"
+      ]
+    },
+    {
+      "code": "OVERLAP",
+      "severity": "HARD_VETO",
+      "target_agent": "itinerary",
+      "message_he": "דנה בשתי פעילויות באותו זמן",
+      "offending_ids": [
+        "dana",
+        "A-ETH-02",
+        "A-ETH-06"
+      ],
+      "dates": [
+        "2027-03-22"
+      ]
+    },
+    {
+      "code": "OVERLAP",
+      "severity": "HARD_VETO",
+      "target_agent": "itinerary",
+      "message_he": "איתי בשתי פעילויות באותו זמן",
+      "offending_ids": [
+        "itai",
+        "A-ETH-02",
+        "A-ETH-06"
+      ],
+      "dates": [
+        "2027-03-22"
+      ]
+    },
+    {
+      "code": "OVERLAP",
+      "severity": "HARD_VETO",
+      "target_agent": "itinerary",
+      "message_he": "רן בשתי פעילויות באותו זמן",
+      "offending_ids": [
+        "ran",
+        "A-ETH-02",
+        "A-ETH-06"
+      ],
+      "dates": [
+        "2027-03-22"
+      ]
+    },
+    {
+      "code": "OVERLAP",
+      "severity": "HARD_VETO",
+      "target_agent": "itinerary",
+      "message_he": "יעל בשתי פעילויות באותו זמן",
+      "offending_ids": [
+        "yael",
+        "A-ETH-02",
+        "A-ETH-06"
+      ],
+      "dates": [
+        "2027-03-22"
+      ]
+    }
+  ],
+  "quality_notes": [
+    {
+      "code": "QUIET_NIGHTLIFE",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "נועה ביקש/ה שקט ומשובץ/ת לבילוי לילה",
+      "offending_ids": [
+        "noa",
+        "A-ETH-07"
+      ],
+      "dates": [
+        "2027-03-21"
+      ]
+    },
+    {
+      "code": "QUIET_NIGHTLIFE",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "נועה ביקש/ה שקט ומשובץ/ת לבילוי לילה",
+      "offending_ids": [
+        "noa",
+        "A-ETH-10"
+      ],
+      "dates": [
+        "2027-03-22"
+      ]
+    },
+    {
+      "code": "REPEAT_ACTIVITY",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "נועה: פעילות שחוזרת אף שיש חלופה",
+      "offending_ids": [
+        "noa",
+        "A-ETH-01"
+      ],
+      "dates": [
+        "2027-03-21",
+        "2027-03-23",
+        "2027-03-25"
+      ]
+    },
+    {
+      "code": "QUIET_NIGHTLIFE",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "נועה ביקש/ה שקט ומשובץ/ת לבילוי לילה",
+      "offending_ids": [
+        "noa",
+        "A-ETH-07"
+      ],
+      "dates": [
+        "2027-03-23"
+      ]
+    },
+    {
+      "code": "REPEAT_ACTIVITY",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "נועה: פעילות שחוזרת אף שיש חלופה",
+      "offending_ids": [
+        "noa",
+        "A-ETH-08"
+      ],
+      "dates": [
+        "2027-03-22",
+        "2027-03-23",
+        "2027-03-24"
+      ]
+    },
+    {
+      "code": "QUIET_NIGHTLIFE",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "נועה ביקש/ה שקט ומשובץ/ת לבילוי לילה",
+      "offending_ids": [
+        "noa",
+        "A-ETH-10"
+      ],
+      "dates": [
+        "2027-03-24"
+      ]
+    },
+    {
+      "code": "REPEAT_ACTIVITY",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "נועה: פעילות שחוזרת אף שיש חלופה",
+      "offending_ids": [
+        "noa",
+        "A-ETH-01"
+      ],
+      "dates": [
+        "2027-03-21",
+        "2027-03-23",
+        "2027-03-25"
+      ]
+    },
+    {
+      "code": "REPEAT_ACTIVITY",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "איתי: פעילות שחוזרת אף שיש חלופה",
+      "offending_ids": [
+        "itai",
+        "A-ETH-01"
+      ],
+      "dates": [
+        "2027-03-21",
+        "2027-03-23",
+        "2027-03-25"
+      ]
+    },
+    {
+      "code": "REPEAT_ACTIVITY",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "איתי: פעילות שחוזרת אף שיש חלופה",
+      "offending_ids": [
+        "itai",
+        "A-ETH-08"
+      ],
+      "dates": [
+        "2027-03-22",
+        "2027-03-23",
+        "2027-03-24"
+      ]
+    },
+    {
+      "code": "REPEAT_ACTIVITY",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "איתי: פעילות שחוזרת אף שיש חלופה",
+      "offending_ids": [
+        "itai",
+        "A-ETH-01"
+      ],
+      "dates": [
+        "2027-03-21",
+        "2027-03-23",
+        "2027-03-25"
+      ]
+    },
+    {
+      "code": "REPEAT_ACTIVITY",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "רן: פעילות שחוזרת אף שיש חלופה",
+      "offending_ids": [
+        "ran",
+        "A-ETH-01"
+      ],
+      "dates": [
+        "2027-03-21",
+        "2027-03-23",
+        "2027-03-25"
+      ]
+    },
+    {
+      "code": "REPEAT_ACTIVITY",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "רן: פעילות שחוזרת אף שיש חלופה",
+      "offending_ids": [
+        "ran",
+        "A-ETH-08"
+      ],
+      "dates": [
+        "2027-03-22",
+        "2027-03-23",
+        "2027-03-24"
+      ]
+    },
+    {
+      "code": "REPEAT_ACTIVITY",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "רן: פעילות שחוזרת אף שיש חלופה",
+      "offending_ids": [
+        "ran",
+        "A-ETH-01"
+      ],
+      "dates": [
+        "2027-03-21",
+        "2027-03-23",
+        "2027-03-25"
+      ]
+    },
+    {
+      "code": "REPEAT_ACTIVITY",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "יעל: פעילות שחוזרת אף שיש חלופה",
+      "offending_ids": [
+        "yael",
+        "A-ETH-01"
+      ],
+      "dates": [
+        "2027-03-21",
+        "2027-03-23",
+        "2027-03-25"
+      ]
+    },
+    {
+      "code": "REPEAT_ACTIVITY",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "יעל: פעילות שחוזרת אף שיש חלופה",
+      "offending_ids": [
+        "yael",
+        "A-ETH-08"
+      ],
+      "dates": [
+        "2027-03-22",
+        "2027-03-23",
+        "2027-03-24"
+      ]
+    },
+    {
+      "code": "REPEAT_ACTIVITY",
+      "severity": "QUALITY_REVISE",
+      "target_agent": "itinerary",
+      "message_he": "יעל: פעילות שחוזרת אף שיש חלופה",
+      "offending_ids": [
+        "yael",
+        "A-ETH-01"
+      ],
+      "dates": [
+        "2027-03-21",
+        "2027-03-23",
+        "2027-03-25"
+      ]
+    }
+  ],
+  "soft_warnings": [],
+  "traveler_windows": {
+    "noa": {
+      "start_date_earliest_min": 535,
+      "end_date_latest_min": 960
+    },
+    "dana": {
+      "start_date_earliest_min": 535,
+      "end_date_latest_min": 960
+    },
+    "itai": {
+      "start_date_earliest_min": 535,
+      "end_date_latest_min": 960
+    },
+    "ran": {
+      "start_date_earliest_min": 535,
+      "end_date_latest_min": 960
+    },
+    "yael": {
+      "start_date_earliest_min": 535,
+      "end_date_latest_min": 960
+    }
+  }
+}

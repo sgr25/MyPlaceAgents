@@ -1,0 +1,269 @@
+{
+  "start_date": "2027-03-21",
+  "end_date": "2027-03-25",
+  "group_budget_ils": 30000,
+  "relaxes": [],
+  "travelers": [
+    {
+      "id": "noa",
+      "name": "נועה",
+      "max_steps": null,
+      "personal_budget_ils": null,
+      "wants_quiet": true
+    },
+    {
+      "id": "dana",
+      "name": "דנה",
+      "max_steps": 10,
+      "personal_budget_ils": null,
+      "wants_quiet": false
+    },
+    {
+      "id": "itai",
+      "name": "איתי",
+      "max_steps": null,
+      "personal_budget_ils": null,
+      "wants_quiet": false
+    },
+    {
+      "id": "ran",
+      "name": "רן",
+      "max_steps": null,
+      "personal_budget_ils": 6000,
+      "wants_quiet": false
+    },
+    {
+      "id": "yael",
+      "name": "יעל",
+      "max_steps": null,
+      "personal_budget_ils": null,
+      "wants_quiet": false
+    }
+  ],
+  "destinations": [
+    {
+      "destination": "ETH",
+      "min_cost_ils": 6240,
+      "min_cost_quiet_ils": 7320,
+      "fixed_cost_pp_ils": 0,
+      "transport": [
+        {
+          "transport_id": "T-ETH-F1",
+          "direction": "outbound",
+          "mode": "flight",
+          "date": "2027-03-21",
+          "price_pp_ils": 280,
+          "first_start": "08:55",
+          "last_end": null
+        },
+        {
+          "transport_id": "T-ETH-F2",
+          "direction": "outbound",
+          "mode": "flight",
+          "date": "2027-03-21",
+          "price_pp_ils": 280,
+          "first_start": "18:55",
+          "last_end": null
+        },
+        {
+          "transport_id": "T-ETH-B1",
+          "direction": "outbound",
+          "mode": "bus",
+          "date": "2027-03-21",
+          "price_pp_ils": 120,
+          "first_start": "13:30",
+          "last_end": null
+        },
+        {
+          "transport_id": "T-ETH-R1",
+          "direction": "return",
+          "mode": "flight",
+          "date": "2027-03-25",
+          "price_pp_ils": 280,
+          "first_start": null,
+          "last_end": "09:00"
+        },
+        {
+          "transport_id": "T-ETH-R2",
+          "direction": "return",
+          "mode": "flight",
+          "date": "2027-03-25",
+          "price_pp_ils": 280,
+          "first_start": null,
+          "last_end": "16:00"
+        },
+        {
+          "transport_id": "T-ETH-B2",
+          "direction": "return",
+          "mode": "bus",
+          "date": "2027-03-25",
+          "price_pp_ils": 120,
+          "first_start": null,
+          "last_end": "08:00"
+        }
+      ],
+      "hotels": [
+        {
+          "hotel_id": "H-ETH-1",
+          "name": "מלון \"ים סוף\" - ריזורט שקט על החוף",
+          "stars": 4,
+          "quiet": true,
+          "notes": "חדרי קומת קרקע, רחוק מהטיילת",
+          "stay_price_ils": {
+            "single": 2400,
+            "double": 3600
+          },
+          "eligible_traveler_ids": [
+            "noa",
+            "dana",
+            "itai",
+            "ran",
+            "yael"
+          ]
+        },
+        {
+          "hotel_id": "H-ETH-2",
+          "name": "מלון \"הטיילת\" - במרכז הבילוי",
+          "stars": 3,
+          "quiet": false,
+          "notes": "מול הברים, רועש בערבים",
+          "stay_price_ils": {
+            "single": 2000,
+            "double": 2800
+          },
+          "eligible_traveler_ids": [
+            "noa",
+            "dana",
+            "itai",
+            "ran",
+            "yael"
+          ]
+        },
+        {
+          "hotel_id": "H-ETH-3",
+          "name": "אכסניית \"הר\"",
+          "stars": 2,
+          "quiet": false,
+          "notes": "מדרגות בלבד, בלי מעלית",
+          "stay_price_ils": {
+            "single": 1000,
+            "double": 1520
+          },
+          "eligible_traveler_ids": [
+            "noa",
+            "itai",
+            "ran",
+            "yael"
+          ]
+        }
+      ],
+      "middle_days_min_ils": {
+        "ran": 230
+      }
+    },
+    {
+      "destination": "LON",
+      "min_cost_ils": 21305,
+      "min_cost_quiet_ils": 22185,
+      "fixed_cost_pp_ils": 425,
+      "transport": [
+        {
+          "transport_id": "T-LON-F1",
+          "direction": "outbound",
+          "mode": "flight",
+          "date": "2027-03-21",
+          "price_pp_ils": 1450,
+          "first_start": "11:45",
+          "last_end": null
+        },
+        {
+          "transport_id": "T-LON-F2",
+          "direction": "outbound",
+          "mode": "flight",
+          "date": "2027-03-21",
+          "price_pp_ils": 1350,
+          "first_start": "18:15",
+          "last_end": null
+        },
+        {
+          "transport_id": "T-LON-R1",
+          "direction": "return",
+          "mode": "flight",
+          "date": "2027-03-25",
+          "price_pp_ils": 1450,
+          "first_start": null,
+          "last_end": "06:45"
+        },
+        {
+          "transport_id": "T-LON-R2",
+          "direction": "return",
+          "mode": "flight",
+          "date": "2027-03-25",
+          "price_pp_ils": 1350,
+          "first_start": null,
+          "last_end": "13:15"
+        }
+      ],
+      "hotels": [
+        {
+          "hotel_id": "H-LON-1",
+          "name": "מלון קינגס קרוס",
+          "stars": 4,
+          "quiet": false,
+          "notes": "ליד תחנת הרכבת, יש מעלית",
+          "stay_price_ils": {
+            "single": 2800,
+            "double": 3600
+          },
+          "eligible_traveler_ids": [
+            "noa",
+            "dana",
+            "itai",
+            "ran",
+            "yael"
+          ]
+        },
+        {
+          "hotel_id": "H-LON-2",
+          "name": "בית בוטיק בנוטינג היל",
+          "stars": 4,
+          "quiet": true,
+          "notes": "בית עירוני שקט, מדרגות לחדרים",
+          "stay_price_ils": {
+            "single": 2400,
+            "double": 3000
+          },
+          "eligible_traveler_ids": [
+            "noa",
+            "itai",
+            "ran",
+            "yael"
+          ]
+        },
+        {
+          "hotel_id": "H-LON-3",
+          "name": "לודג' תקציבי בצ'לסי",
+          "stars": 2,
+          "quiet": false,
+          "notes": "בסיסי, ליד כביש ראשי",
+          "stay_price_ils": {
+            "single": 1520,
+            "double": 2080
+          },
+          "eligible_traveler_ids": [
+            "noa",
+            "dana",
+            "itai",
+            "ran",
+            "yael"
+          ]
+        }
+      ],
+      "middle_days_min_ils": {
+        "ran": 0
+      }
+    }
+  ],
+  "previous": null,
+  "revision": null
+}

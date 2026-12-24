@@ -15,7 +15,10 @@ ERR_LLM_OUTPUT_TRUNCATED = "ERR_LLM_OUTPUT_TRUNCATED"
 
 
 class TripQuestError(Exception):
-    def __init__(self, code: str, message: str) -> None:
+    """`raw`: the model's text, when the error is about an answer that did arrive."""
+
+    def __init__(self, code: str, message: str, raw: str | None = None) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
+        self.raw = raw

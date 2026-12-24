@@ -1,0 +1,454 @@
+{
+  "destination": "ETH",
+  "relaxes": [],
+  "remaining_group_ils": 5100,
+  "travelers": [
+    {
+      "id": "noa",
+      "name": "נועה",
+      "wishes": [
+        "שקט",
+        "טבע"
+      ],
+      "dietary": null,
+      "max_steps": null,
+      "remaining_ils": null,
+      "first_start": "08:55",
+      "last_end": "16:00"
+    },
+    {
+      "id": "dana",
+      "name": "דנה",
+      "wishes": [],
+      "dietary": null,
+      "max_steps": 10,
+      "remaining_ils": null,
+      "first_start": "08:55",
+      "last_end": "16:00"
+    },
+    {
+      "id": "itai",
+      "name": "איתי",
+      "wishes": [
+        "חיי לילה"
+      ],
+      "dietary": "vegetarian",
+      "max_steps": null,
+      "remaining_ils": null,
+      "first_start": "08:55",
+      "last_end": "16:00"
+    },
+    {
+      "id": "ran",
+      "name": "רן",
+      "wishes": [],
+      "dietary": null,
+      "max_steps": null,
+      "remaining_ils": 840,
+      "first_start": "08:55",
+      "last_end": "16:00"
+    },
+    {
+      "id": "yael",
+      "name": "יעל",
+      "wishes": [],
+      "dietary": null,
+      "max_steps": null,
+      "remaining_ils": null,
+      "first_start": "08:55",
+      "last_end": "16:00"
+    }
+  ],
+  "activities": [
+    {
+      "activity_id": "A-ETH-01",
+      "name": "שנורקלינג בשמורת חוף האלמוגים",
+      "category": "nature",
+      "price_pp_ils": 45,
+      "duration_min": 180,
+      "eligible_traveler_ids": [
+        "noa",
+        "dana",
+        "itai",
+        "ran",
+        "yael"
+      ]
+    },
+    {
+      "activity_id": "A-ETH-02",
+      "name": "טיול ג'יפים בהרי אילת",
+      "category": "nature",
+      "price_pp_ils": 220,
+      "duration_min": 300,
+      "eligible_traveler_ids": [
+        "noa",
+        "dana",
+        "itai",
+        "ran",
+        "yael"
+      ]
+    },
+    {
+      "activity_id": "A-ETH-03",
+      "name": "המצפה התת-ימי",
+      "category": "culture",
+      "price_pp_ils": 95,
+      "duration_min": 120,
+      "eligible_traveler_ids": [
+        "noa",
+        "itai",
+        "ran",
+        "yael"
+      ]
+    },
+    {
+      "activity_id": "A-ETH-04",
+      "name": "שייט שקיעה בים סוף",
+      "category": "relax",
+      "price_pp_ils": 120,
+      "duration_min": 120,
+      "eligible_traveler_ids": [
+        "noa",
+        "dana",
+        "itai",
+        "ran",
+        "yael"
+      ]
+    },
+    {
+      "activity_id": "A-ETH-05",
+      "name": "מסעדת דגים \"הנמל\"",
+      "category": "food",
+      "price_pp_ils": 180,
+      "duration_min": 90,
+      "eligible_traveler_ids": [
+        "noa",
+        "dana",
+        "ran",
+        "yael"
+      ]
+    },
+    {
+      "activity_id": "A-ETH-06",
+      "name": "מסעדה צמחונית \"הפרדס\"",
+      "category": "food",
+      "price_pp_ils": 140,
+      "duration_min": 90,
+      "eligible_traveler_ids": [
+        "noa",
+        "dana",
+        "itai",
+        "ran",
+        "yael"
+      ]
+    },
+    {
+      "activity_id": "A-ETH-07",
+      "name": "בר ומועדון \"אלמוג\"",
+      "category": "nightlife",
+      "price_pp_ils": 90,
+      "duration_min": 180,
+      "eligible_traveler_ids": [
+        "noa",
+        "dana",
+        "itai",
+        "ran",
+        "yael"
+      ]
+    },
+    {
+      "activity_id": "A-ETH-08",
+      "name": "ספא ובריכת מים מינרליים",
+      "category": "relax",
+      "price_pp_ils": 160,
+      "duration_min": 120,
+      "eligible_traveler_ids": [
+        "noa",
+        "dana",
+        "itai",
+        "ran",
+        "yael"
+      ]
+    },
+    {
+      "activity_id": "A-ETH-09",
+      "name": "מסעדת בשרים \"האש\"",
+      "category": "food",
+      "price_pp_ils": 220,
+      "duration_min": 90,
+      "eligible_traveler_ids": [
+        "noa",
+        "dana",
+        "ran",
+        "yael"
+      ]
+    },
+    {
+      "activity_id": "A-ETH-10",
+      "name": "ברים בטיילת - ערב קוקטיילים",
+      "category": "nightlife",
+      "price_pp_ils": 110,
+      "duration_min": 150,
+      "eligible_traveler_ids": [
+        "noa",
+        "dana",
+        "itai",
+        "ran",
+        "yael"
+      ]
+    }
+  ],
+  "days": [
+    {
+      "date": "2027-03-11",
+      "open_activities": [
+        {
+          "activity_id": "A-ETH-01",
+          "open": "08:30",
+          "close": "17:00"
+        },
+        {
+          "activity_id": "A-ETH-02",
+          "open": "08:00",
+          "close": "17:00"
+        },
+        {
+          "activity_id": "A-ETH-03",
+          "open": "09:00",
+          "close": "16:00"
+        },
+        {
+          "activity_id": "A-ETH-04",
+          "open": "17:00",
+          "close": "19:00"
+        },
+        {
+          "activity_id": "A-ETH-05",
+          "open": "12:00",
+          "close": "23:00"
+        },
+        {
+          "activity_id": "A-ETH-06",
+          "open": "12:00",
+          "close": "22:00"
+        },
+        {
+          "activity_id": "A-ETH-07",
+          "open": "20:30",
+          "close": "23:30"
+        },
+        {
+          "activity_id": "A-ETH-08",
+          "open": "10:00",
+          "close": "18:00"
+        },
+        {
+          "activity_id": "A-ETH-09",
+          "open": "12:00",
+          "close": "23:00"
+        },
+        {
+          "activity_id": "A-ETH-10",
+          "open": "21:00",
+          "close": "23:30"
+        }
+      ]
+    },
+    {
+      "date": "2027-03-12",
+      "open_activities": [
+        {
+          "activity_id": "A-ETH-01",
+          "open": "08:30",
+          "close": "17:00"
+        },
+        {
+          "activity_id": "A-ETH-02",
+          "open": "08:00",
+          "close": "14:00"
+        },
+        {
+          "activity_id": "A-ETH-03",
+          "open": "09:00",
+          "close": "13:00"
+        },
+        {
+          "activity_id": "A-ETH-04",
+          "open": "17:00",
+          "close": "19:00"
+        },
+        {
+          "activity_id": "A-ETH-05",
+          "open": "12:00",
+          "close": "15:00"
+        },
+        {
+          "activity_id": "A-ETH-06",
+          "open": "12:00",
+          "close": "15:00"
+        },
+        {
+          "activity_id": "A-ETH-07",
+          "open": "20:30",
+          "close": "23:30"
+        },
+        {
+          "activity_id": "A-ETH-08",
+          "open": "10:00",
+          "close": "14:00"
+        },
+        {
+          "activity_id": "A-ETH-09",
+          "open": "12:00",
+          "close": "23:00"
+        },
+        {
+          "activity_id": "A-ETH-10",
+          "open": "21:00",
+          "close": "23:30"
+        }
+      ]
+    },
+    {
+      "date": "2027-03-13",
+      "open_activities": [
+        {
+          "activity_id": "A-ETH-01",
+          "open": "08:30",
+          "close": "17:00"
+        },
+        {
+          "activity_id": "A-ETH-07",
+          "open": "20:30",
+          "close": "23:30"
+        },
+        {
+          "activity_id": "A-ETH-10",
+          "open": "21:00",
+          "close": "23:30"
+        }
+      ]
+    },
+    {
+      "date": "2027-03-14",
+      "open_activities": [
+        {
+          "activity_id": "A-ETH-01",
+          "open": "08:30",
+          "close": "17:00"
+        },
+        {
+          "activity_id": "A-ETH-02",
+          "open": "08:00",
+          "close": "17:00"
+        },
+        {
+          "activity_id": "A-ETH-03",
+          "open": "09:00",
+          "close": "16:00"
+        },
+        {
+          "activity_id": "A-ETH-04",
+          "open": "17:00",
+          "close": "19:00"
+        },
+        {
+          "activity_id": "A-ETH-05",
+          "open": "12:00",
+          "close": "23:00"
+        },
+        {
+          "activity_id": "A-ETH-06",
+          "open": "12:00",
+          "close": "22:00"
+        },
+        {
+          "activity_id": "A-ETH-07",
+          "open": "20:30",
+          "close": "23:30"
+        },
+        {
+          "activity_id": "A-ETH-08",
+          "open": "10:00",
+          "close": "18:00"
+        },
+        {
+          "activity_id": "A-ETH-09",
+          "open": "12:00",
+          "close": "23:00"
+        },
+        {
+          "activity_id": "A-ETH-10",
+          "open": "21:00",
+          "close": "23:30"
+        }
+      ]
+    },
+    {
+      "date": "2027-03-15",
+      "open_activities": [
+        {
+          "activity_id": "A-ETH-01",
+          "open": "08:30",
+          "close": "17:00"
+        },
+        {
+          "activity_id": "A-ETH-02",
+          "open": "08:00",
+          "close": "17:00"
+        },
+        {
+          "activity_id": "A-ETH-03",
+          "open": "09:00",
+          "close": "16:00"
+        },
+        {
+          "activity_id": "A-ETH-04",
+          "open": "17:00",
+          "close": "19:00"
+        },
+        {
+          "activity_id": "A-ETH-05",
+          "open": "12:00",
+          "close": "23:00"
+        },
+        {
+          "activity_id": "A-ETH-06",
+          "open": "12:00",
+          "close": "22:00"
+        },
+        {
+          "activity_id": "A-ETH-07",
+          "open": "20:30",
+          "close": "23:30"
+        },
+        {
+          "activity_id": "A-ETH-08",
+          "open": "10:00",
+          "close": "18:00"
+        },
+        {
+          "activity_id": "A-ETH-09",
+          "open": "12:00",
+          "close": "23:00"
+        },
+        {
+          "activity_id": "A-ETH-10",
+          "open": "21:00",
+          "close": "23:30"
+        }
+      ]
+    }
+  ],
+  "bottlenecks": [
+    {
+      "date": "2027-03-13",
+      "traveler_id": "noa",
+      "activity_ids": [
+        "A-ETH-01"
+      ]
+    }
+  ],
+  "previous": null,
+  "revision": null
+}
