@@ -47,6 +47,8 @@ def run_summary(name: str, client: LLMClient | None, seconds: float) -> str:
                 f"answer {number}: finish_reason {record.finish_reason}, "
                 f"tokens in / thinking / out: {tokens}"
             )
+        for number, request in enumerate(client.request_records, start=1):
+            lines.append(f"request {number}: {request.seconds:.1f} seconds, {request.outcome}")
     return "\n".join(f"- {line}" for line in lines)
 
 

@@ -29,6 +29,7 @@ from src.errors import (
 T = TypeVar("T", bound=BaseModel)
 GenerateFn = Callable[..., str]
 SleepFn = Callable[[float], None]
+ClockFn = Callable[[], float]
 
 TRANSIENT_STATUS = {429, 500, 502, 503, 504}
 BACKOFF_SECONDS = (30.0, 60.0)
@@ -76,6 +77,14 @@ class CallRecord:
     output_tokens: int | None
 
 
+@dataclass(frozen=True)
+class RequestRecord:
+    """One HTTP request, answered or not. Never holds an error message (SPEC §7)."""
+
+    seconds: float  # without the wait before a retry
+    outcome: str  # "answered", the status code, or the exception name without one
+
+
 def _status_code(exc: BaseException) -> int | None:
     for attr in ("status_code", "code", "status"):
         value = getattr(exc, attr, None)
@@ -121,9 +130,11 @@ class LLMClient:
         cache: ResponseCache | None = None,
         thinking_level: str | None = None,
         schema_retries: int = 1,
+        clock_fn: ClockFn | None = None,
     ) -> None:
         self._config = config
         self._sleep = sleep_fn or time.sleep
+        self._clock = clock_fn or time.monotonic
         self.schema_retries = schema_retries
         def limit(value: int | None, name: str, default: int) -> int:
             if value is not None:
@@ -154,6 +165,7 @@ class LLMClient:
         self.http_retries = 0
         self.cache_hits = 0
         self.call_records: list[CallRecord] = []
+        self.request_records: list[RequestRecord] = []
         self.http_errors: list[str] = []  # status code, or the exception name without one
 
     def _log_counters(self) -> None:
@@ -229,20 +241,28 @@ class LLMClient:
         key = self._config.gemini_api_key if self._config else None
         return text.replace(key, "<api-key>") if key else text
 
+    def _record_request(self, began: float, outcome: str) -> None:
+        self.request_records.append(RequestRecord(self._clock() - began, outcome))
+
     def _send(self, prompt: str, **settings: Any) -> str:
         for attempt in range(3):
             self.http_attempts += 1
+            began = self._clock()
             try:
-                return self._generate_fn(
+                answer = self._generate_fn(
                     prompt,
                     temperature=self.temperature,
                     timeout_sec=self.timeout_sec,
                     **settings,
                 )
-            except TripQuestError:
+            except TripQuestError as exc:
+                if exc.raw is not None:  # without one, no request was sent
+                    self._record_request(began, "answered")
                 raise
             except Exception as exc:  # noqa: BLE001 - mapped to stable error codes
-                self.http_errors.append(str(_status_code(exc) or type(exc).__name__))
+                outcome = str(_status_code(exc) or type(exc).__name__)
+                self._record_request(began, outcome)
+                self.http_errors.append(outcome)
                 if _status_code(exc) == 429 and DAILY_QUOTA.search(str(exc)):
                     raise TripQuestError(ERR_DAILY_QUOTA, "daily quota exhausted") from exc
                 if not _is_transient(exc) or attempt == 2:
@@ -254,6 +274,9 @@ class LLMClient:
                     ) from exc
                 self.http_retries += 1
                 self._sleep(BACKOFF_SECONDS[attempt])
+            else:
+                self._record_request(began, "answered")
+                return answer
         raise AssertionError("unreachable")
 
     def _parse(self, raw: str, schema: type[T]) -> T:

@@ -416,3 +416,111 @@ def test_network_drops_are_retried(error: Exception) -> None:
 
     assert client.generate_structured("hello", SampleOut).answer == "ok"
     assert (client.logical_calls, client.http_retries) == (1, 1)
+
+
+class Clock:
+    """Fake time: a request and the wait before a retry both move it."""
+
+    def __init__(self) -> None:
+        self.now = 100.0
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def _timed_client(replies: list[Any], **kwargs: Any) -> LLMClient:
+    """Each reply is (seconds the request took, an answer or the error it raises)."""
+    clock, queue = Clock(), iter(replies)
+
+    def generate(prompt: str, **_: Any) -> str:
+        seconds, reply = next(queue)
+        clock.advance(seconds)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    return LLMClient(
+        generate_fn=generate, sleep_fn=clock.advance, clock_fn=lambda: clock.now, **kwargs
+    )
+
+
+def _requests(client: LLMClient) -> list[tuple[float, str]]:
+    return [(record.seconds, record.outcome) for record in client.request_records]
+
+
+def test_std_51_request_record_excludes_the_wait_before_a_retry() -> None:
+    client = _timed_client([(5.0, FakeAPIError(503)), (7.0, '{"answer": "ok"}')])
+    client.generate_structured("hello", SampleOut)
+    assert _requests(client) == [(5.0, "503"), (7.0, "answered")]
+
+    client.new_scenario()
+    assert client.request_records == []
+
+
+@pytest.mark.parametrize(
+    ("replies", "code", "outcomes"),
+    [
+        ([FakeAPIError(503)] * 3, "ERR_LLM_API_TRANSIENT", ["503"] * 3),
+        ([FakeAPIError(429, "limit per day")], "ERR_DAILY_QUOTA", ["429"]),
+        ([FakeAPIError(400)], "ERR_LLM_API_FATAL", ["400"]),
+        ([RuntimeError("sdk")], "ERR_LLM_API_FATAL", ["RuntimeError"]),
+    ],
+)
+def test_std_51_a_final_failure_leaves_all_its_requests(replies, code, outcomes) -> None:
+    client = _timed_client([(2.0, reply) for reply in replies])
+    with pytest.raises(TripQuestError) as exc:
+        client.generate_structured("hello", SampleOut)
+    assert exc.value.code == code
+    assert _requests(client) == [(2.0, outcome) for outcome in outcomes]
+
+
+def test_std_51_the_request_that_hits_the_retry_limit_is_recorded() -> None:
+    client = _timed_client([(2.0, FakeAPIError(503))], max_http_retries=0)
+    with pytest.raises(TripQuestError) as exc:
+        client.generate_structured("hello", SampleOut)
+    assert exc.value.code == "ERR_RETRY_LIMIT"
+    assert _requests(client) == [(2.0, "503")]
+
+
+def test_std_51_an_error_without_a_status_is_recorded_by_its_class_name() -> None:
+    errors = [httpx.RemoteProtocolError("closed"), httpx.ReadTimeout("slow")]
+    client = _timed_client([(300.0, errors[0]), (301.0, errors[1]), (9.0, '{"answer": "ok"}')])
+    client.generate_structured("hello", SampleOut)
+    assert _requests(client) == [
+        (300.0, "RemoteProtocolError"), (301.0, "ReadTimeout"), (9.0, "answered"),
+    ]
+
+
+def test_std_51_the_request_record_never_holds_the_key() -> None:
+    config = AppConfig(gemini_api_key="secret-key", gemini_model="m", role_models={})
+    client = _timed_client([(1.0, RuntimeError("bad key secret-key"))], config=config)
+    with pytest.raises(TripQuestError):
+        client.generate_structured("hello", SampleOut)
+    assert _requests(client) == [(1.0, "RuntimeError")]
+    assert "secret-key" not in repr(client.request_records)
+
+
+def test_std_51_a_rejected_or_truncated_answer_is_recorded_as_answered(monkeypatch) -> None:
+    client = _timed_client([(3.0, "not json"), (4.0, '{"wrong": 1}')])
+    with pytest.raises(TripQuestError):
+        client.generate_structured("hello", SampleOut)
+    assert _requests(client) == [(3.0, "answered"), (4.0, "answered")]
+
+    _fake_sdk(monkeypatch, "MAX_TOKENS")
+    config = AppConfig(gemini_api_key="k", gemini_model="m", role_models={})
+    client = LLMClient(config=config)
+    with pytest.raises(TripQuestError):
+        client.generate_structured("p", SampleOut)
+    assert [record.outcome for record in client.request_records] == ["answered"]
+
+
+def test_std_51_no_request_no_record(tmp_path) -> None:
+    client = _timed_client([(1.0, '{"answer": "ok"}')], cache=ResponseCache(tmp_path))
+    for _ in range(2):  # the second one is a cache hit
+        client.generate_structured("hello", SampleOut)
+    assert (len(client.request_records), client.cache_hits) == (1, 1)
+
+    without_key = LLMClient()
+    with pytest.raises(TripQuestError):
+        without_key.generate_structured("hello", SampleOut)
+    assert without_key.request_records == []

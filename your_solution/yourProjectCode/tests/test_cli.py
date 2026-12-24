@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 import pytest
@@ -157,6 +158,24 @@ def test_std_55_a_retry_after_a_busy_server_is_visible(
     assert _run(tmp_path, "budget", seen.model_dump_json())[0] == 0
     printed = capsys.readouterr().out
     assert "http retries: 1" in printed and "http errors: 503" in printed
+
+
+def _request_lines(printed: str) -> list[str]:
+    return [line for line in printed.splitlines() if line.startswith("- request ")]
+
+
+def test_std_55_every_request_has_a_line_also_after_a_final_failure(
+    world, scenarios, tmp_path, capsys, server
+) -> None:
+    seen, answer = _case("budget", world, scenarios)
+    server.replies = [Busy(), answer.model_dump_json(), *[Busy()] * 3]
+    expected = [(0, ["503", "answered"]), (2, ["503"] * 3)]
+    for code, outcomes in expected:
+        assert _run(tmp_path, "budget", seen.model_dump_json())[0] == code
+        lines = _request_lines(capsys.readouterr().out)
+        assert len(lines) == len(outcomes)
+        for number, (line, outcome) in enumerate(zip(lines, outcomes, strict=True), start=1):
+            assert re.fullmatch(rf"- request {number}: \d+\.\d seconds, {outcome}", line)
 
 
 def test_std_55_missing_key_and_missing_file_are_configuration_errors(
