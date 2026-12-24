@@ -27,7 +27,6 @@ STAGE3 = REPO_ROOT / "your_solution" / "stage3-agents"
 S2_RUN1 = S3_RUN1.parents[1] / "s2_run1" / "trip_plan_s2.json"
 AGENTS = ("budget", "itinerary", "compliance")
 START, END = "<!-- prompt:start -->\n```text\n", "```\n<!-- prompt:end -->"
-PENDING = "ימולא אחרי ההרצה החיה"
 
 
 def _read(agent: str, name: str) -> str:
@@ -221,9 +220,6 @@ def test_fr_13_compliance_output_is_reproduced_by_the_code(world) -> None:
 
 @pytest.mark.parametrize("agent", ["budget", "itinerary"])
 def test_fr_13_live_output_meets_the_criteria(world, scenarios, agent) -> None:
-    if not (STAGE3 / agent / "test_output.json").exists():
-        assert PENDING in _read(agent, "agent.md")
-        pytest.skip("the live run was not made yet")
     text = _read(agent, "test_output.json")
     if agent == "budget":
         answer = LogisticsProposal.model_validate_json(text)
@@ -232,4 +228,3 @@ def test_fr_13_live_output_meets_the_criteria(world, scenarios, agent) -> None:
         answer = ItineraryProposal.model_validate_json(text)
         problems = _itinerary_problems(world, scenarios["s2"], answer)
     assert problems == []
-    assert PENDING not in _read(agent, "agent.md")

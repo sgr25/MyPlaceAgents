@@ -1,0 +1,64 @@
+{
+  "destination": "ETH",
+  "traveler_ids": [
+    "noa",
+    "dana",
+    "itai",
+    "ran",
+    "yael"
+  ],
+  "transport": [
+    {
+      "transport_id": "T-ETH-F1",
+      "date": "2027-03-21",
+      "traveler_ids": [
+        "noa",
+        "dana",
+        "itai",
+        "ran",
+        "yael"
+      ]
+    },
+    {
+      "transport_id": "T-ETH-R2",
+      "date": "2027-03-25",
+      "traveler_ids": [
+        "noa",
+        "dana",
+        "itai",
+        "ran",
+        "yael"
+      ]
+    }
+  ],
+  "lodging": [
+    {
+      "hotel_id": "H-ETH-1",
+      "check_in": "2027-03-21",
+      "check_out": "2027-03-25",
+      "rooms": [
+        {
+          "room_type": "single",
+          "traveler_ids": [
+            "noa"
+          ]
+        },
+        {
+          "room_type": "double",
+          "traveler_ids": [
+            "dana",
+            "yael"
+          ]
+        },
+        {
+          "room_type": "double",
+          "traveler_ids": [
+            "itai",
+            "ran"
+          ]
+        }
+      ]
+    }
+  ],
+  "summary_he": "נבחרה אילת בזכות עלויות נוחות המשאירות מרווח תקציבי רחב לפעילויות ועמידה מלאה בתקציב האישי של רן. כל הקבוצה טסה בשעות נוחות הממקסמות את זמן השהות ולנה יחד במלון השקט ים סוף, המתאים להעדפת השקט של נועה ולמגבלת הנגישות של דנה. הוויתור הוא על שימוש באוטובוס הזול יותר לטובת נוחות וזמן טיסה יעיל."
+}
