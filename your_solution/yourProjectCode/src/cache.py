@@ -9,8 +9,10 @@ from pathlib import Path
 
 
 class ResponseCache:
-    def __init__(self, root: str | Path) -> None:
+    def __init__(self, root: str | Path, read: bool = True) -> None:
+        """`read=False`: always ask the model, but keep its new answers."""
         self.root = Path(root)
+        self.read = read
 
     @staticmethod
     def key(
@@ -21,6 +23,8 @@ class ResponseCache:
         return hashlib.sha256(material.encode("utf-8")).hexdigest()
 
     def get(self, key: str) -> str | None:
+        if not self.read:
+            return None
         try:
             return (self.root / f"{key}.json").read_text(encoding="utf-8")
         except OSError:

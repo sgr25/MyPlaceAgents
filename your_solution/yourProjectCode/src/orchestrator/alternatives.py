@@ -3,15 +3,57 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import NamedTuple
 
 from src.errors import ERR_ALTERNATIVES_INSUFFICIENT, TripQuestError
 from src.models import DestinationFeasibility, PlanDraft, Scenario
+from src.orchestrator.guard import is_empty_plan
 from src.tools.documents import build_documents
+from src.tools.preflight import preflight_check
 from src.tools.quality_check import review_draft
 from src.world import WorldRepository
 
 NOT_CONVERGED_HE = "התכנון לא התכנס ב-3 סבבים, אף שנמצא יעד אפשרי"
 NO_DESTINATION_HE = "אין יעד שעומד בכל האילוצים"
+
+
+PERSONAL_BLOCKS = {"PASSPORT", "BUDGET_PERSONAL"}
+
+
+class Candidate(NamedTuple):
+    relax: set[str]
+    stays_home: str | None = None  # traveler id
+
+
+Chosen = list[tuple[set[str], PlanDraft]]
+
+
+def travelling(scenario: Scenario, candidate: Candidate) -> list[str]:
+    return [t.id for t in scenario.travelers if t.id != candidate.stays_home]
+
+
+def alternative_candidates(
+    world: WorldRepository, scenario: Scenario, preflight: list[DestinationFeasibility]
+) -> list[Candidate]:
+    """In the order of design.md §4.3, only those that open a destination."""
+    blocked = {
+        blocker.offending_ids[0]
+        for found in preflight
+        for blocker in found.blockers
+        if blocker.code in PERSONAL_BLOCKS
+    }
+    candidates = [
+        *([Candidate({"abroad_only"})] if scenario.abroad_only else []),
+        Candidate({"budget"}),
+        Candidate({"passport"}),
+        *(Candidate({"everyone_travels"}, t.id) for t in scenario.travelers if t.id in blocked),
+    ]
+    return [
+        c
+        for c in candidates
+        if (going := travelling(scenario, c))
+        and any(f.feasible for f in preflight_check(world, scenario, c.relax, going))
+    ]
 
 
 def _identity(draft: PlanDraft) -> tuple:
@@ -23,26 +65,32 @@ def _identity(draft: PlanDraft) -> tuple:
     )
 
 
+def is_distinct(draft: PlanDraft, chosen: Chosen) -> bool:
+    return all(_identity(draft) != _identity(other) for _, other in chosen)
+
+
 def select_alternatives(
     world: WorldRepository,
     scenario: Scenario,
-    candidates: list[set[str]],
-    build: Callable[[set[str]], PlanDraft | None],
+    candidates: list[Candidate],
+    build: Callable[[Candidate, Chosen], PlanDraft | None],
     wanted: int = 2,
-) -> list[tuple[set[str], PlanDraft]]:
-    """Tries candidates in order until `wanted` distinct drafts have no HARD_VETO."""
-    chosen: list[tuple[set[str], PlanDraft]] = []
-    for relax in candidates:
+) -> Chosen:
+    """Tries candidates in order until `wanted` distinct drafts pass every gate."""
+    chosen: Chosen = []
+    for candidate in candidates:
         if len(chosen) == wanted:
             break
-        draft = build(relax)
+        relax = candidate.relax
+        draft = build(candidate, chosen)
         if draft is None:
             continue
         documents = build_documents(world, draft.destination, draft.traveler_ids)
         draft = draft.model_copy(update={"documents": documents})
-        if review_draft(world, scenario, draft, relax).hard_violations:
+        report = review_draft(world, scenario, draft, relax)
+        if report.hard_violations or is_empty_plan(draft, report):
             continue
-        if any(_identity(draft) == _identity(other) for _, other in chosen):
+        if not is_distinct(draft, chosen):
             continue
         chosen.append((relax, draft))
     if len(chosen) < wanted:

@@ -105,7 +105,8 @@ def test_std_47_table_agrees_with_compliance(world, scenarios, sid, city) -> Non
     """Every cell, in both directions: listed means accepted, not listed means rejected."""
     scenario = scenarios[sid]
     build = DRAFTS[city]
-    table = build_itinerary_input(world, scenario, _logistics(build(scenario, days=[])))
+    relax = {"abroad_only", "budget", "passport"}  # not about activities
+    table = build_itinerary_input(world, scenario, _logistics(build(scenario, days=[])), relax)
     eligible = {a.activity_id: a.eligible_traveler_ids for a in table.activities}
     assert set(eligible) == {a["id"] for a in world.activities_by_city[city]}
     about_activity = {"ACTIVITY_CLOSED", "ACTIVITY_HOURS", "STEPS", "DIETARY"}
@@ -267,3 +268,29 @@ def test_shared_rules_at_their_limits(world, scenarios) -> None:
 
     assert opening_hours(veg, "fri") == ("12:00", "15:00")
     assert opening_hours(veg, "thu") == ("12:00", "22:00")
+
+
+@pytest.mark.parametrize(
+    ("sid", "change", "code"),
+    [
+        ("s1", {"transport": []}, "TRANSPORT"),
+        ("s2", {"destination": "LON"}, "GROUNDING"),
+        ("s4", {}, "ABROAD_ONLY"),
+        ("s1", {"group_budget_ils": 11599}, "BUDGET_GROUP"),
+    ],
+)
+def test_std_56_itinerary_input_refuses_bad_logistics(world, scenarios, sid, change, code) -> None:
+    scenario, change = scenarios[sid], dict(change)
+    if "group_budget_ils" in change:
+        scenario = scenario.model_copy(update=change)
+        change = {}
+    logistics = _logistics(eth_draft(scenario)).model_copy(update=change)
+    with pytest.raises(ValueError, match=code):
+        build_itinerary_input(world, scenario, logistics)
+
+
+def test_std_56_a_destination_that_is_not_allowed_is_named(world, scenarios) -> None:
+    """It used to be a KeyError."""
+    scenario = scenarios["s1"].model_copy(update={"destinations_allowed": ["LON"]})
+    with pytest.raises(ValueError, match="DESTINATION"):
+        build_itinerary_input(world, scenario, _logistics(eth_draft(scenario)))

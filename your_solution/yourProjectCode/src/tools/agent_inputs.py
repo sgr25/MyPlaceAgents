@@ -214,8 +214,12 @@ def build_itinerary_input(
         days=[],
         documents=build_documents(world, city, logistics.traveler_ids),
     )
-    windows = validate_compliance(world, scenario, draft, relax).traveler_windows
+    report = validate_compliance(world, scenario, draft, relax)
     money = compute_budget(world, scenario, draft, relax)
+    broken = sorted({v.code for v in [*report.hard_violations, *money.violations]})
+    if broken:
+        raise ValueError(f"the logistics have hard violations: {', '.join(broken)}")
+    windows = report.traveler_windows
     travelers = [t for t in scenario.travelers if t.id in logistics.traveler_ids]
     days = _trip_days(scenario)
     activities = world.activities_by_city[city]
@@ -279,14 +283,14 @@ def organizer_name(scenario: Scenario) -> str | None:
     return next((t.name for t in scenario.travelers if ORGANIZER.search(t.notes or "")), None)
 
 
-def _city_name(world: WorldRepository, city: str) -> str:
+def city_name(world: WorldRepository, city: str) -> str:
     return world.rules["destinations"][city]["name"]
 
 
-def _blocked(
+def describe_blocked(
     world: WorldRepository, scenario: Scenario, found: DestinationFeasibility
 ) -> BlockedDestination:
-    city, name = found.destination, _city_name(world, found.destination)
+    city, name = found.destination, city_name(world, found.destination)
     over = None
     if any(b.code == "BUDGET_GROUP" for b in found.blockers):
         over = found.min_cost_ils - scenario.group_budget_ils
@@ -321,7 +325,7 @@ def describe_alternatives(
             NarrativeAlternative(
                 number=number,
                 relaxes=sorted(relax),
-                destination_name=_city_name(world, draft.destination),
+                destination_name=city_name(world, draft.destination),
                 not_travelling=[n for i, n in names.items() if i not in draft.traveler_ids],
                 total_ils=money.total,
                 group_excess_ils=max(-money.remaining_group_ils, 0) or None,
@@ -346,7 +350,7 @@ def build_narrative_input(
     return NarrativeInput(
         organizer_name=organizer_name(scenario),
         group_budget_ils=scenario.group_budget_ils,
-        blocked=[_blocked(world, scenario, f) for f in preflight if not f.feasible],
+        blocked=[describe_blocked(world, scenario, f) for f in preflight if not f.feasible],
         alternatives=describe_alternatives(world, scenario, chosen),
     )
 

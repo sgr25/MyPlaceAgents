@@ -246,7 +246,7 @@ def test_best_draft_counts_a_group_repeat_once_and_below_unmet_wishes(scenarios)
     repeat = [_finding("REPEAT_ACTIVITY", [i, "A-ETH-01"]) for i in ids]
     wishes = [_finding("SOFT_WISH", [ids[0], "nature"]), _finding("EMPTY_DAY", [ids[0], "d"])]
     two_repeats = [_finding("REPEAT_ACTIVITY", [ids[0], a]) for a in ("A-ETH-01", "A-ETH-04")]
-    drafts = [eth_draft(scenarios["s1"], days=[]), eth_draft(scenarios["s1"])]
+    drafts = [eth_draft(scenarios["s1"])] * 2
 
     def winner(first, second):
         best = BestDraft()

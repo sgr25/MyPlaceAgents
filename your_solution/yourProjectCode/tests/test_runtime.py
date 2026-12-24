@@ -16,10 +16,11 @@ from src.errors import (
     TripQuestError,
 )
 from src.llm_client import LLMClient
+from src.orchestrator.guard import check_output
 from src.orchestrator.runs import is_finished, write_outputs
 from src.tools.budget_calc import compute_budget
 from tests.conftest import OUTPUT_FORMAT_DIR
-from tests.helpers import eth_draft, lon_draft
+from tests.helpers import clean_days, clean_lon_draft, eth_draft
 from tests.test_llm_client import FakeAPIError, SampleOut
 
 OK = '{"answer": "ok"}'
@@ -108,8 +109,8 @@ def _example(name: str):
 def _infeasible(world, scenario) -> dict:
     alternatives = []
     for relax, draft in (
-        ("abroad_only", eth_draft(scenario, days=[])),
-        ("budget", lon_draft(scenario)),
+        ("abroad_only", eth_draft(scenario, days=clean_days(scenario, "ETH"))),
+        ("budget", clean_lon_draft(scenario)),
     ):
         total = compute_budget(world, scenario, draft, {relax}).total
         alternatives.append(
@@ -155,3 +156,76 @@ def test_proven_infeasible_is_finished_but_non_convergence_is_not(
     s1 = scenarios["s1"]
     write_outputs(tmp_path, _infeasible(world, s1), TRACE)
     assert is_finished(tmp_path, world, s1) is False
+
+
+def test_std_57_an_empty_plan_is_neither_valid_nor_finished(tmp_path, world, scenarios) -> None:
+    """A whole trip with no activity, and one middle day that is empty for everyone."""
+    s1, s4 = scenarios["s1"], scenarios["s4"]
+    days = clean_days(s1, "ETH")
+    for number, (left, valid) in enumerate([(days, True), ([], False), (days[:-1], False)]):
+        draft = eth_draft(s1, days=left)
+        plan = {
+            "scenario_id": s1.scenario_id,
+            "status": "feasible",
+            **draft.model_dump(exclude_none=True),
+            "budget": {"total": compute_budget(world, s1, draft).total},
+        }
+        out = tmp_path / str(number)
+        write_outputs(out, plan, TRACE)
+        assert (check_output(world, s1, plan, TRACE) == []) is valid
+        assert is_finished(out, world, s1) is valid
+
+    plan = _infeasible(world, s4)
+    assert check_output(world, s4, plan, TRACE) == []
+    empty = eth_draft(s4, days=[])
+    plan["alternatives"][0]["days"] = []
+    plan["alternatives"][0]["budget"] = {
+        "total": compute_budget(world, s4, empty, {"abroad_only"}).total
+    }
+    [error] = check_output(world, s4, plan, TRACE)
+    assert error.startswith("alternative 1")
+
+
+def test_std_57_a_day_empty_for_one_traveler_or_for_lack_of_money_passes(world, scenarios) -> None:
+    s1 = scenarios["s1"]
+    days = clean_days(s1, "ETH")
+    days[3]["items"][0]["traveler_ids"] = days[3]["items"][0]["traveler_ids"][:1]
+
+    def errors(scenario, draft):
+        total = compute_budget(world, scenario, draft).total
+        plan = {
+            "scenario_id": scenario.scenario_id,
+            "status": "feasible",
+            **draft.model_dump(exclude_none=True),
+            "budget": {"total": total},
+        }
+        return check_output(world, scenario, plan, TRACE)
+
+    assert errors(s1, eth_draft(s1, days=days)) == []
+    draft = eth_draft(s1, days=days[:-1])
+    cost = compute_budget(world, s1, draft).total
+    assert errors(s1, draft) != []
+    assert errors(s1.model_copy(update={"group_budget_ils": cost}), draft) == []
+
+
+def test_std_60_null_is_never_written_and_empty_lists_stay(tmp_path) -> None:
+    plan = {
+        "scenario_id": "x", "destination": None, "documents": [],
+        "alternatives": [{"tradeoffs": [{"traveler_id": None, "issue": "a"}], "days": None}],
+    }
+    write_outputs(tmp_path, plan, [])
+    assert _load(tmp_path / "trip_plan_x.json") == {
+        "scenario_id": "x", "documents": [], "alternatives": [{"tradeoffs": [{"issue": "a"}]}],
+    }
+
+
+def test_std_60_cache_that_is_not_read_is_still_written(tmp_path) -> None:
+    ResponseCache(tmp_path).put("k", "old")
+    blind = ResponseCache(tmp_path, read=False)
+    assert blind.get("k") is None
+    blind.put("k", "new")
+    assert ResponseCache(tmp_path).get("k") == "new"
+
+
+def _load(path):
+    return json.loads(path.read_text(encoding="utf-8"))

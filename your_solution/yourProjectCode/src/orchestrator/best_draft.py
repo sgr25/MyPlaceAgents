@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from src.models import ComplianceReport, PlanDraft, TradeoffItem, ViolationDetail
+from src.orchestrator.guard import is_empty_plan
 
 
 REPEATS = {"DUPLICATE_SAME_DAY", "REPEAT_ACTIVITY"}
@@ -18,20 +19,25 @@ def _weight(report: ComplianceReport) -> tuple[int, int]:
 
 
 class BestDraft:
-    """Fewest unmet wishes and gaps, then fewest repeats; then cheaper; then newer."""
+    """Not empty; then fewest unmet wishes and gaps; then fewest repeats; cheaper; newer."""
 
     def __init__(self) -> None:
         self.draft: PlanDraft | None = None
         self.report: ComplianceReport | None = None
         self.cost = 0
         self.round = 0
+        self.is_empty = False
 
     def consider(self, draft: PlanDraft, report: ComplianceReport, cost: int, round: int) -> None:
         if report.hard_violations:
             return
-        rank = (_weight(report), cost, -round)
-        if self.report is None or rank < (_weight(self.report), self.cost, -self.round):
+        is_empty = is_empty_plan(draft, report)
+        rank = (is_empty, _weight(report), cost, -round)
+        if self.report is None or rank < (
+            self.is_empty, _weight(self.report), self.cost, -self.round
+        ):
             self.draft, self.report, self.cost, self.round = draft, report, cost, round
+            self.is_empty = is_empty
 
 
 OUT_OF_ROUNDS = "לא נמצא תיקון שעומד בכל האילוצים בתוך מספר הסבבים"

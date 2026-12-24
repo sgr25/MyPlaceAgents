@@ -18,12 +18,7 @@ from src.models import (
     Scenario,
     TravelAgentNarrative,
 )
-from src.orchestrator.alternatives import escalation_status
-from src.tools.agent_inputs import (
-    build_narrative_input,
-    describe_alternatives,
-    organizer_name,
-)
+from src.tools.agent_inputs import build_narrative_input
 from src.world import WorldRepository
 
 NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+(?!\d)|\d+")
@@ -113,13 +108,6 @@ def write_narrative(
     chosen: list[tuple[set[str], PlanDraft]],
 ) -> tuple[TravelAgentNarrative, list[str]]:
     """(narrative, why the model's answer was replaced by the template - empty if it was not)."""
-    reason, not_converged = escalation_status(preflight)
-    if not_converged:
-        # No deterministic reason exists that a model could explain, so it is not asked.
-        alternatives = describe_alternatives(world, scenario, chosen)
-        question = _question_template(organizer_name(scenario), alternatives)
-        return TravelAgentNarrative(violated_constraints=[reason], question_for_human=question), []
-
     seen = build_narrative_input(world, scenario, preflight, chosen)
     try:
         answer = run_agent(

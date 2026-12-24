@@ -11,7 +11,6 @@ from src.agents.base import render_prompt
 from src.errors import ERR_LLM_API_TRANSIENT, TripQuestError
 from src.llm_client import LLMClient
 from src.models import NarrativeInput, TravelAgentNarrative
-from src.orchestrator.alternatives import NOT_CONVERGED_HE
 from src.orchestrator.narrative import check_narrative, write_narrative
 from src.tools.agent_inputs import build_narrative_input
 from src.tools.preflight import preflight_check
@@ -233,15 +232,3 @@ def test_std_31_failed_call_gives_a_complete_template(world, scenarios, named) -
         assert question.count(expected) >= 1, expected
     for line, name in zip(result.violated_constraints, ("אילת", "אתונה", "לונדון"), strict=True):
         assert line.startswith(name)
-
-
-@pytest.mark.parametrize("allowed", [["ETH", "ATH", "LON"], ["LON"]])
-def test_std_53_non_convergence_never_calls_the_model(world, scenarios, allowed) -> None:
-    """Also when Pre-flight blocked nothing at all."""
-    scenario = scenarios["s1"].model_copy(update={"destinations_allowed": allowed})
-    result, problems, prompts = _write(world, scenario, AssertionError("no call is allowed"))
-
-    assert (prompts, problems) == ([], [])
-    assert result.violated_constraints == [NOT_CONVERGED_HE]
-    assert result.question_for_human.count("?") == 1
-    assert "12,300" in result.question_for_human

@@ -125,7 +125,7 @@ Rule: hide from an agent only what it does not need to satisfy the hard rules an
 
 ### 4.3 AlternativeSubPipeline (Escalation Safety)
 - Triggered only when Pre-flight yields 0 feasible destinations. Non-convergence builds no alternatives (SPEC §6).
-- A candidate is a pair: the relaxed constraint and the traveler who stays home, if any. The pair is passed to Pre-flight, to the input builders and to the trace.
+- A candidate is a pair: the relaxed constraint and the traveler who stays home, if any. The pair is passed to Pre-flight, to the input builders and to the trace. When someone stays home, `compliance` reviews the candidate as a trip of the others, with `everyone_travels` in force among them. Otherwise the relaxation would let the model leave home one more traveler, who has nothing to do with the block.
 - Tries candidates from this 4-item deterministic priority list in order and stops at 2 valid alternatives:
   1. `["abroad_only"]` (if `scenario.abroad_only == True`),
   2. `["budget"]`,

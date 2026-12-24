@@ -8,13 +8,25 @@ import pytest
 
 from src.errors import ERR_ALTERNATIVES_INSUFFICIENT, TripQuestError
 from src.models import TradeoffItem
-from src.orchestrator.alternatives import escalation_status, select_alternatives
+from src.orchestrator.alternatives import (
+    Candidate,
+    alternative_candidates,
+    escalation_status,
+    select_alternatives,
+)
 from src.orchestrator.best_draft import BestDraft, demote_to_warnings
 from src.tools.budget_calc import compute_budget
 from src.tools.preflight import preflight_check
 from src.tools.quality_check import check_quality, review_draft
 from tests.conftest import REPO_ROOT
-from tests.helpers import ath_draft, day, eth_draft, lon_draft, traveler_with_wish
+from tests.helpers import (
+    ath_draft,
+    clean_days,
+    clean_lon_draft,
+    day,
+    eth_draft,
+    traveler_with_wish,
+)
 
 
 def _reports(world, scenario):
@@ -120,8 +132,8 @@ def test_std_50_a_wish_the_destination_cannot_meet_gets_a_tradeoff(world, scenar
 
 def _builders(scenario):
     return {
-        "abroad_only": lambda: eth_draft(scenario, days=[]),
-        "budget": lambda: lon_draft(scenario),
+        "abroad_only": lambda: eth_draft(scenario, days=clean_days(scenario, "ETH")),
+        "budget": lambda: clean_lon_draft(scenario),
         "passport": lambda: ath_draft(scenario),
     }
 
@@ -139,13 +151,14 @@ def test_alternatives_stop_at_two_and_pass_the_official_validator(world, scenari
     built: list[str] = []
     builders = _builders(scenario)
 
-    def build(relax):
-        key = next(iter(relax))
+    def build(candidate, chosen):
+        assert len(chosen) == len(built)
+        key = next(iter(candidate.relax))
         built.append(key)
         return builders[key]()
 
     chosen = select_alternatives(
-        world, scenario, [{"abroad_only"}, {"budget"}, {"passport"}], build
+        world, scenario, [Candidate({k}) for k in ("abroad_only", "budget", "passport")], build
     )
     assert [relax for relax, _ in chosen] == [{"abroad_only"}, {"budget"}]
     assert built == ["abroad_only", "budget"]
@@ -164,20 +177,22 @@ def test_alternatives_skip_invalid_and_near_identical_drafts(world, scenarios) -
     drafts = iter(
         [
             eth_draft(scenario, lodging=[]),  # hard veto
-            eth_draft(scenario, days=[]),  # accepted
-            eth_draft(scenario),  # same trip, only the schedule differs
-            lon_draft(scenario),  # accepted
+            eth_draft(scenario, days=[]),  # fails the empty-plan gate (STD-57)
+            eth_draft(scenario, days=clean_days(scenario, "ETH")),  # accepted
+            # same trip, only the schedule differs
+            eth_draft(scenario, days=clean_days(scenario, "ETH", nightlife=False)),
+            clean_lon_draft(scenario),  # accepted
         ]
     )
-    candidates = [{"abroad_only"}, {"abroad_only"}, {"abroad_only"}, {"budget"}]
-    chosen = select_alternatives(world, scenario, candidates, lambda _: next(drafts))
+    candidates = [*[Candidate({"abroad_only"})] * 4, Candidate({"budget"})]
+    chosen = select_alternatives(world, scenario, candidates, lambda *_: next(drafts))
     assert [draft.destination for _, draft in chosen] == ["ETH", "LON"]
 
 
 def test_fewer_than_two_alternatives_is_an_error(world, scenarios) -> None:
     scenario = scenarios["s4"]
     with pytest.raises(TripQuestError) as exc:
-        select_alternatives(world, scenario, [{"budget"}], lambda _: None)
+        select_alternatives(world, scenario, [Candidate({"budget"})], lambda *_: None)
     assert exc.value.code == ERR_ALTERNATIVES_INSUFFICIENT
 
 
@@ -188,3 +203,37 @@ def test_non_convergence_is_flagged_for_investigation(world, scenarios) -> None:
     reason, investigate = escalation_status(preflight_check(world, scenarios["s4"]))
     assert investigate is False
     assert "לא התכנס" not in reason
+
+
+def test_std_18_candidates_open_a_destination_and_exclude_only_the_blocked(
+    world, scenarios
+) -> None:
+    """Leaving anyone home would open London in s4, but only one traveler caused a block."""
+    scenario = scenarios["s4"]
+    found = alternative_candidates(world, scenario, preflight_check(world, scenario))
+    blocked = {
+        b.offending_ids[0]
+        for f in preflight_check(world, scenario)
+        for b in f.blockers
+        if b.code == "PASSPORT"
+    }
+    assert [c.relax for c in found] == [
+        {"abroad_only"}, {"budget"}, {"passport"}, {"everyone_travels"},
+    ]
+    assert [c.stays_home for c in found[:3]] == [None] * 3
+    assert {found[3].stays_home} == blocked
+
+    only_athens = scenario.model_copy(update={"destinations_allowed": ["ATH"]})
+    found = alternative_candidates(world, only_athens, preflight_check(world, only_athens))
+    assert [c.relax for c in found] == [{"passport"}, {"everyone_travels"}]
+
+
+def test_std_57_a_draft_that_passes_the_empty_plan_gate_is_preferred(world, scenarios) -> None:
+    scenario = scenarios["s1"]
+    empty, noisy = eth_draft(scenario, days=[]), _reports(world, scenario)[0]
+    report = review_draft(world, scenario, empty)
+    best = BestDraft()
+    best.consider(empty, report.model_copy(update={"quality_notes": []}), cost=1, round=1)
+    full = eth_draft(scenario, days=clean_days(scenario, "ETH"))
+    best.consider(full, review_draft(world, scenario, noisy), cost=999, round=2)
+    assert best.round == 2

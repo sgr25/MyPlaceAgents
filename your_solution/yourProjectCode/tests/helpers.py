@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date, timedelta
 from pathlib import Path
 
 from src.models import PlanDraft, Scenario
@@ -170,3 +171,68 @@ def stage1_overlap_draft(**first_item) -> PlanDraft:
         lunch.update(start="12:30", end="14:00")
     plan.setdefault("documents", [])
     return PlanDraft.model_validate({k: v for k, v in plan.items() if k in PlanDraft.model_fields})
+
+
+# --- drafts with no finding at all, for the orchestrator tests ---
+
+
+def _dates(scenario: Scenario) -> list[str]:
+    start = date.fromisoformat(scenario.trip.start_date)
+    return [(start + timedelta(days=n)).isoformat() for n in range(5)]
+
+
+def clean_days(scenario: Scenario, city: str, nightlife: bool = True) -> list[dict]:
+    """A schedule with no quality note. Without `nightlife` one wish stays open."""
+    ids, dates = traveler_ids(scenario), _dates(scenario)
+    party = [t.id for t in scenario.travelers if "חיי לילה" in t.wishes]
+    plans = {
+        "ETH": (
+            ("A-ETH-07", "20:30", "23:30"),
+            [
+                (0, "A-ETH-06", "14:00", "15:30"),
+                (1, "A-ETH-01", "09:00", "12:00"),
+                (2, "A-ETH-08", "10:00", "12:00"),
+                (3, "A-ETH-04", "17:00", "19:00"),
+            ],
+        ),
+        "LON": (
+            ("A-LON-07", "19:30", "22:30"),
+            [
+                (1, "A-LON-02", "10:00", "13:00"),
+                (2, "A-LON-01", "10:00", "13:00"),
+                (3, "A-LON-04", "10:00", "13:00"),
+            ],
+        ),
+        "ATH": (
+            ("A-ATH-08", "20:30", "23:30"),
+            [
+                (1, "A-ATH-04", "10:00", "12:00"),
+                (2, "A-ATH-06", "12:00", "13:30"),
+                (3, "A-ATH-09", "10:00", "12:00"),
+            ],
+        ),
+    }
+    evening, items = plans[city]
+    days = [day(dates[n], (activity, start, end, ids)) for n, activity, start, end in items]
+    if nightlife:
+        days[2]["items"] += day(dates[0], (*evening, party))["items"]
+    return days
+
+
+def clean_lon_draft(scenario: Scenario, **overrides) -> PlanDraft:
+    """London with a quiet hotel for whoever asked for one."""
+    quiet = traveler_with_wish(scenario, "שקט").id
+    others = [i for i in traveler_ids(scenario) if i != quiet]
+    stay = {"check_in": scenario.trip.start_date, "check_out": scenario.trip.end_date}
+    pairs = [others[n : n + 2] for n in range(0, len(others), 2)]
+    lodging = [
+        {"hotel_id": "H-LON-2", **stay, "rooms": [{"room_type": "single", "traveler_ids": [quiet]}]},
+        {
+            "hotel_id": "H-LON-1",
+            **stay,
+            "rooms": [{"room_type": "double", "traveler_ids": pair} for pair in pairs],
+        },
+    ]
+    return lon_draft(
+        scenario, **{"lodging": lodging, "days": clean_days(scenario, "LON"), **overrides}
+    )
