@@ -378,11 +378,13 @@ Stateless. Each takes its input model from §2 and returns its output model, so 
 | Command | Arguments | Exit Codes |
 | :--- | :--- | :--- |
 | `python -m src.cli agent` | `--name <budget\|itinerary\|compliance>` `--input <file>` `--output <file>` | `0`: valid output, `1`: schema failure, `2`: config/API error |
-| `python -m src.cli run` | `--scenarios s1 s2 s3 s4` `--out ../outputs` `--sleep 1.0` `--force` (redo finished scenarios) `--no-cache` | `0`: every scenario has a valid final output, `1`: to investigate, `2`: fix the environment or wait, then run again |
+| `python -m src.cli run` | `--scenarios <id> ...` `--out ../outputs` `--sleep 1.0` `--force` (redo finished scenarios) `--no-cache` | `0`: every scenario has a valid final output, `1`: to investigate, `2`: fix the environment or wait, then run again |
 
 `agent` reads `--input` as the agent's input model and never rebuilds it from a scenario. It writes only the schema output to `--output`, and prints the model, thinking level, date and call count for copying into `agent.md`, with the tokens and `finish_reason` of each answer, and one line per HTTP request with its duration and outcome (§7), also when the run fails. An input that does not fit its model is a schema failure (`1`); a file that cannot be read or written is `2`. On any failure nothing is written to `--output`, and the summary is still printed. It uses no response cache, so a second attempt is a real one.
 
 `agent` runs with `schema_retries=0`: an answer that does not fit the schema is a visible failure of that attempt (`1`), never repaired silently. Transient errors keep the limits of §7, so one run sends at most 3 requests, and the summary lists the code of each HTTP error. The raw text of a rejected or truncated answer is saved under `.runs/agent/`.
+
+`--scenarios` defaults to every scenario file in the scenarios folder, sorted by name; no scenario id is written in `src/`. An unknown id exits `2` before any call.
 
 **Exit codes of `run`.** Each scenario gets one code, and the error code behind it is printed. If they differ, the highest one is the exit code of the command.
 
@@ -390,12 +392,12 @@ Stateless. Each takes its input model from §2 and returns its output model, so 
 | :--- | :--- | :--- |
 | `0` | Valid final output, written now or skipped because it was already finished (§7) | continue |
 | `1` | `ERR_OUTPUT_REJECTED`, `ERR_ALTERNATIVES_INSUFFICIENT`, `ERR_NOT_CONVERGED`, `ERR_LLM_OUTPUT_TRUNCATED`, `ERR_LLM_SCHEMA_VIOLATION` | continue |
-| `2` | `ERR_LLM_API_TRANSIENT`, `ERR_RETRY_LIMIT`, `ERR_CIRCUIT_BREAKER_TRIPPED` | continue |
-| `2` | `ERR_DAILY_QUOTA`, `ERR_LLM_API_FATAL` | stop; the rest are reported as not run |
+| `2` | `ERR_CIRCUIT_BREAKER_TRIPPED` | continue |
+| `2` | `ERR_LLM_API_TRANSIENT`, `ERR_RETRY_LIMIT`, `ERR_DAILY_QUOTA`, `ERR_LLM_API_FATAL` | stop, because they all call the same server; the rest are reported as not run |
 | `2` | `ERR_CONFIG_MISSING_KEY`, `ERR_WORLD_SCHEMA_INVALID`, a file that cannot be read or written | stop; the rest are reported as not run |
 
 - A truncated answer is `1` here and `2` in `agent`, whose contract does not change.
-- **Narrative exception:** if the infeasible narrative call fails for any reason, the templates are used, the output is written and that scenario is `0`. If the reason was `ERR_DAILY_QUOTA` or `ERR_LLM_API_FATAL`, the scenarios after it still stop and are `2`.
+- **Narrative exception:** if the infeasible narrative call fails for any reason, the templates are used, the output is written and that scenario is `0`. If the reason was an error that stops the others, the scenarios after it still stop and are `2`.
 - `--force` runs finished scenarios too. `--no-cache` does not read the cache but still writes to it (§7).
 - The summary of each scenario (FR-15) also shows its exit code and error code, how many answers came from the cache, and one line per HTTP request (§7).
 
@@ -464,7 +466,7 @@ Stateless. Each takes its input model from §2 and returns its output model, so 
 | **STD-56** | Integration (Mock LLM), Unit (`agent_inputs`) | Logistics gate: hard violation in the logistics; noisy hotel only; the same bad logistics passed straight to `build_itinerary_input` | First: `veto` in that round, `itinerary` not called, and it starts with `propose` in the next one. Second: no gate event, `itinerary` is called. Third: `ValueError` with the violation codes. |
 | **STD-57** | Unit, Integration (Mock LLM) | Empty-plan gate: `days: []`; a middle day empty for everyone with and without a suitable activity; a hard-valid draft that fails it next to one with more notes that passes | Fails, fails, passes. `check_output` and `is_finished` reject a failing plan and a failing alternative. The passing draft is preferred. If only failing drafts exist, also when the last round has only quality notes: a `compliance` `veto` about the empty plan, then `escalate`, in the same round, with no return `revise` and no `approve`. A failing alternative gets the same `veto` and is dropped. |
 | **STD-58** | Integration (Mock LLM) | `budget` revises: previous schedule stays clean; it stays clean and a `SOFT_WISH` for `budget` is still open; it breaks; new destination | Clean: no `itinerary` call or event, and the `compliance` event says the schedule was kept. Open wish: `veto` while a round is left. Broken: `itinerary` `revise` gets the fresh findings and the previous schedule. New destination: `propose` with neither. |
-| **STD-59** | Integration (`cli run`, Mock LLM) | Each cause in the table of §4; several scenarios with different codes; daily quota in the middle and in the narrative | Exit codes and stop rules of §4; the error code of every scenario is printed; scenarios that did not run are named; the highest code wins. |
+| **STD-59** | Integration (`cli run`, Mock LLM) | Each cause in the table of §4; several scenarios with different codes; daily quota in the middle and in the narrative; no `--scenarios`; an unknown id | Exit codes and stop rules of §4; the error code of every scenario is printed; scenarios that did not run are named; the highest code wins. The default is every file of the scenarios folder; an unknown id is `2` with no call. |
 | **STD-60** | Unit, Integration (Mock LLM) | `--no-cache` after a cached run; a plan and alternatives with empty optional fields | The model is called again and the cache holds the new answer; a later run with the cache replays it. No `null` anywhere in the written files, `documents: []` is kept, and `validate.py` accepts them. |
 
 ## 6. Check Levels (single source of truth)

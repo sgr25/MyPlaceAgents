@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -109,3 +110,19 @@ def test_repo_files_contain_no_api_secrets() -> None:
             if pattern.search(text):
                 offenders.append(f"{path.relative_to(REPO_ROOT).as_posix()}:{label}")
     assert offenders == []
+
+
+def test_src_names_no_scenario_and_no_traveler() -> None:
+    """All logic comes from the data: no scenario id, traveler id or name in `src/`."""
+    words: set[str] = set()
+    for path in (REPO_ROOT / "instructions_and_data" / "scenarios").glob("*.json"):
+        scenario = json.loads(path.read_text(encoding="utf-8"))
+        words.add(scenario["scenario_id"])
+        words.update(t[key] for t in scenario["travelers"] for key in ("id", "name"))
+    pattern = re.compile(rf"(?<!\w)(?:{'|'.join(map(re.escape, sorted(words)))})(?!\w)")
+    found = [
+        f"{path.name}: {match[0]}"
+        for path in (PROJECT_ROOT / "src").rglob("*.py")
+        for match in pattern.finditer(path.read_text(encoding="utf-8"))
+    ]
+    assert len(words) >= 14 and found == []

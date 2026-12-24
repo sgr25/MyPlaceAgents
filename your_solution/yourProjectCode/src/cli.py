@@ -1,4 +1,4 @@
-"""Command line entry point: `python -m src.cli agent ...` (SPEC §4)."""
+"""Command line entry point: `python -m src.cli agent ...` and `run ...` (SPEC §4)."""
 
 from __future__ import annotations
 
@@ -12,16 +12,42 @@ from pathlib import Path
 from pydantic import BaseModel, ValidationError
 
 from src.agents import budget_agent, compliance_agent, itinerary_agent
+from src.cache import ResponseCache
 from src.config import load_config
-from src.errors import ERR_LLM_SCHEMA_VIOLATION, TripQuestError
+from src.errors import (
+    ERR_ALTERNATIVES_INSUFFICIENT,
+    ERR_DAILY_QUOTA,
+    ERR_LLM_API_FATAL,
+    ERR_LLM_API_TRANSIENT,
+    ERR_LLM_OUTPUT_TRUNCATED,
+    ERR_LLM_SCHEMA_VIOLATION,
+    ERR_NOT_CONVERGED,
+    ERR_OUTPUT_REJECTED,
+    ERR_RETRY_LIMIT,
+    TripQuestError,
+)
 from src.llm_client import LLMClient
 from src.models import BudgetInput, ComplianceInput, ItineraryInput
-from src.world import WorldRepository
+from src.orchestrator.summary import call_lines, model_lines, scenario_summary
+from src.orchestrator.travel_agent import run_scenario
+from src.world import WorldRepository, load_scenario
 
 PROJECT = Path(__file__).resolve().parents[1]
 ENV_FILE = PROJECT / ".env"
 RUNS_DIR = PROJECT / ".runs"  # git-ignored
+OUTPUTS_DIR = PROJECT.parent / "outputs"
+SCENARIOS_DIR = PROJECT.parents[1] / "instructions_and_data" / "scenarios"
 OK, SCHEMA_FAILURE, CONFIG_OR_API_ERROR = 0, 1, 2
+# `run` (SPEC §4). Any other error code is CONFIG_OR_API_ERROR.
+TO_INVESTIGATE = {
+    ERR_OUTPUT_REJECTED,
+    ERR_ALTERNATIVES_INSUFFICIENT,
+    ERR_NOT_CONVERGED,
+    ERR_LLM_OUTPUT_TRUNCATED,
+    ERR_LLM_SCHEMA_VIOLATION,
+}
+# The next scenario would call the same server and fail too.
+STOPS_THE_REST = {ERR_LLM_API_TRANSIENT, ERR_RETRY_LIMIT, ERR_DAILY_QUOTA, ERR_LLM_API_FATAL}
 INPUTS = {"budget": BudgetInput, "itinerary": ItineraryInput, "compliance": ComplianceInput}
 LLM_AGENTS = {"budget": budget_agent.propose, "itinerary": itinerary_agent.propose}
 
@@ -40,15 +66,7 @@ def run_summary(name: str, client: LLMClient | None, seconds: float) -> str:
             f"http retries: {client.http_retries}",
             f"http errors: {', '.join(client.http_errors) or 'none'}",
         ]
-        for number, record in enumerate(client.call_records, start=1):
-            counts = (record.input_tokens, record.thinking_tokens, record.output_tokens)
-            tokens = " / ".join("not reported" if n is None else str(n) for n in counts)
-            lines.append(
-                f"answer {number}: finish_reason {record.finish_reason}, "
-                f"tokens in / thinking / out: {tokens}"
-            )
-        for number, request in enumerate(client.request_records, start=1):
-            lines.append(f"request {number}: {request.seconds:.1f} seconds, {request.outcome}")
+        lines += call_lines(client)
     return "\n".join(f"- {line}" for line in lines)
 
 
@@ -102,6 +120,67 @@ def _agent(args: argparse.Namespace) -> int:
     return code
 
 
+def scenario_files() -> dict[str, Path]:
+    """Every scenario that exists, by name."""
+    return {path.stem: path for path in sorted(SCENARIOS_DIR.glob("*.json"))}
+
+
+def _run(args: argparse.Namespace) -> int:
+    available = scenario_files()
+    names = list(dict.fromkeys(args.scenarios or available))
+    unknown = [name for name in names if name not in available]
+    if unknown or not names:
+        print(
+            f"unknown scenarios: {', '.join(unknown) or 'none given'}. "
+            f"Available: {', '.join(available) or 'none'}",
+            file=sys.stderr,
+        )
+        return CONFIG_OR_API_ERROR
+    try:
+        world = WorldRepository.load()
+        scenarios = [load_scenario(available[name]) for name in names]
+        config = load_config(ENV_FILE, require_api_key=True)
+    except TripQuestError as exc:
+        print(f"{exc.code}: {exc.message}", file=sys.stderr)
+        return CONFIG_OR_API_ERROR
+    except ValueError as exc:
+        print(f"a setting in .env is not valid: {exc}", file=sys.stderr)
+        return CONFIG_OR_API_ERROR
+    client = LLMClient(
+        config=config, cache=ResponseCache(RUNS_DIR / "cache", read=not args.no_cache)
+    )
+    pause = config.inter_scenario_sleep_sec if args.sleep is None else args.sleep
+    print("\n".join(f"- {line}" for line in [f"date: {date.today()}", *model_lines(client)]))
+
+    codes = []
+    for position, scenario in enumerate(scenarios):
+        print(f"\n=== {scenario.scenario_id}", flush=True)
+        began = time.monotonic()
+        try:
+            result = run_scenario(client, world, scenario, args.out, RUNS_DIR, force=args.force)
+        except OSError as exc:
+            print(f"- cannot write a file: {exc}\n- exit code: {CONFIG_OR_API_ERROR}")
+            code, stop = CONFIG_OR_API_ERROR, True
+        else:
+            code = OK
+            if result.error_code:
+                known = result.error_code in TO_INVESTIGATE
+                code = SCHEMA_FAILURE if known else CONFIG_OR_API_ERROR
+            seconds = time.monotonic() - began
+            print(scenario_summary(world, scenario, result, client, seconds, code), flush=True)
+            # A failed narrative still gives an output, but the server is just as unavailable.
+            stop = bool({result.error_code, *result.narrative_problems} & STOPS_THE_REST)
+        codes.append(code)
+        rest = [s.scenario_id for s in scenarios[position + 1 :]]
+        if stop and rest:
+            print(f"\nnot run: {', '.join(rest)}")
+            codes.append(CONFIG_OR_API_ERROR)
+            break
+        if rest and client.request_records:
+            time.sleep(pause)
+    return max(codes)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m src.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -109,8 +188,21 @@ def main(argv: list[str] | None = None) -> int:
     agent.add_argument("--name", required=True, choices=sorted(INPUTS))
     agent.add_argument("--input", required=True, type=Path)
     agent.add_argument("--output", required=True, type=Path)
-    return _agent(parser.parse_args(argv))
+    run = commands.add_parser("run", help="plan whole scenarios with the full team")
+    run.add_argument("--scenarios", nargs="+", metavar="ID", help="default: every scenario file")
+    run.add_argument("--out", type=Path, default=OUTPUTS_DIR, help="default: your_solution/outputs")
+    run.add_argument("--sleep", type=float, help="seconds between scenarios (default: 1)")
+    run.add_argument("--force", action="store_true", help="also run scenarios already finished")
+    run.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="do not read saved answers, but save the new ones over them",
+    )
+    args = parser.parse_args(argv)
+    return _run(args) if args.command == "run" else _agent(args)
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")  # Hebrew in a Windows pipe
     sys.exit(main())
