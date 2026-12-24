@@ -45,9 +45,10 @@ flowchart TD
     TA --> TRACE
     TA --> GUARD
     GUARD -->|Pass| OUT["your_solution/outputs/\ntrip_plan_<sid>.json & trace_<sid>.json"]
-    GUARD -->|Fail & round < 3| TA
-    TA -->|0 Feasible Dest OR round == 3 Fail| ALT["AlternativeSubPipeline\n(Relax 1 Constraint -> same agents -> Validate)"]
+    GUARD -->|Fail| STOP
+    TA -->|0 Feasible Dest| ALT["AlternativeSubPipeline\n(Relax 1 Constraint -> same agents -> Validate)"]
     ALT --> TA
+    TA -->|"Non-convergence: escalate"| STOP["No output file\n(saved under .runs/, exit 1)"]
 ```
 
 ## 3. Orchestration Sequence & Veto Flow
@@ -71,27 +72,35 @@ sequenceDiagram
         TA-->>GUARD: Validate infeasible payload + all alternatives
     else >= 1 feasible destination
         loop round = 1 to 3
-            alt round == 1 or logistics_revision_needed
+            opt round > 1
+                TA->>TA: Log revise - who fixes what (ordered RevisionBrief + rejection log)
+            end
+            opt round == 1 or logistics_revision_needed
                 TA->>BUD: Propose/Revise destination, transport, lodging
                 BUD-->>TA: LogisticsProposal (code adds documents and budget envelope)
+                TA->>CMP: Logistics gate (with the previous schedule, same destination only)
+                CMP-->>TA: hard violation for budget = veto, round used, skip to the next round
             end
-            alt round == 1 or schedule_revision_needed
-                TA->>ITI: Propose/Revise activities + tradeoffs (with cumulative rejection history)
+            opt no schedule yet, new destination, or findings for itinerary
+                TA->>ITI: Propose/Revise activities + tradeoffs (with the fresh findings)
                 ITI-->>TA: ItineraryProposal
             end
-            TA->>CMP: Review the draft (code: hard rules, budget, quality)
-            CMP-->>TA: approve | veto (kind of cause in the summary)
+            TA->>CMP: End-of-round review (code: hard rules, budget, quality)
+            CMP-->>TA: no HARD_VETO and no quality note, or veto (kind of cause in the summary)
             TA->>TA: Update best_hard_valid_plan if no HARD_VETO
-            alt no HARD_VETO and no quality note
-                TA->>GUARD: Final check + exact budget.total
-                Note over TA: Break loop, log approve
-            else round < 3
-                TA->>TA: Ordered RevisionBrief + CumulativeRejectionLog (log veto)
-            else round == 3 and best_hard_valid_plan exists
-                TA->>GUARD: Best draft, open notes as WARNING + tradeoffs
-            else round == 3
-                TA->>TA: AlternativeSubPipeline + log escalate
-            end
+            Note over TA: Leave the loop when clean or after round 3
+        end
+        Note over TA,CMP: Closing - every event keeps the last round number
+        TA->>TA: Choose the best draft and check the empty-plan gate
+        alt chosen draft passes the empty-plan gate
+            TA->>TA: Log revise if it is an earlier draft
+            TA->>CMP: Review the chosen draft, open notes as WARNING + tradeoffs
+            CMP-->>TA: one approve that lists the open warnings
+            TA->>TA: Log the final approve
+            TA->>GUARD: Final check + exact budget.total
+        else no hard-valid draft, or the chosen one fails the gate
+            CMP-->>TA: veto on the empty plan (only if it failed the gate)
+            TA->>TA: Non-convergence - log escalate, save under .runs/, exit 1
         end
     end
 ```
@@ -110,22 +119,23 @@ Rule: hide from an agent only what it does not need to satisfy the hard rules an
 ### 4.2 Ordered Veto Resolution & Oscillation Prevention
 1. **Merge Findings per Round:** All code checks run on the same draft so every issue surfaces together, except quality checks on a draft that is structurally broken or over budget (SPEC §6). Levels and best-draft rules are defined in SPEC §6.
 2. **Priority Routing:**
-   - Violations on `destination`, `transport`, `lodging`, `documents`, or a negative remaining activity budget route to `budget` first. If `budget` updates transport/lodging, `itinerary` refreshes against the updated time windows/envelope in the same round.
+   - Violations on `destination`, `transport`, `lodging`, `documents`, or a negative remaining activity budget route to `budget` first. The new logistics pass the logistics gate together with the previous schedule. `itinerary` is called in the same round only if that review has findings for it, or if the destination changed; a schedule that is still clean is kept (SPEC §6).
    - Violations on `activities`, `hours`, `duration`, `overlap`, `dietary`, `activity_steps`, or activity-driven budget overruns route to `itinerary`.
 3. **Cumulative Rejection Log:** Every rejected item/constraint is persisted across rounds and injected into subsequent revision prompts.
 
 ### 4.3 AlternativeSubPipeline (Escalation Safety)
-- Triggered when Pre-flight yields 0 feasible destinations, or no draft in any round passed all `HARD_VETO` checks.
+- Triggered only when Pre-flight yields 0 feasible destinations. Non-convergence builds no alternatives (SPEC §6).
+- A candidate is a pair: the relaxed constraint and the traveler who stays home, if any. The pair is passed to Pre-flight, to the input builders and to the trace.
 - Tries candidates from this 4-item deterministic priority list in order and stops at 2 valid alternatives:
   1. `["abroad_only"]` (if `scenario.abroad_only == True`),
   2. `["budget"]`,
   3. `["passport"]` (if any destination was blocked solely by passport),
   4. `["everyone_travels"]` (excluding only travelers whose passport/personal cap blocked a valid destination).
-- `everyone_travels` excludes one traveler at a time from those reported (`PASSPORT` or `BUDGET_PERSONAL`), never all of them at once: `BUDGET_PERSONAL` can name every capped traveler when each fits alone but not together.
-- Each selected candidate runs through `budget`, `itinerary` and `compliance` with at most 2 attempts, used for hard vetoes and quality notes alike. A second attempt that ends worse returns to the better draft; open quality notes become `WARNING` with tradeoffs.
-- Every message is logged in the main trace. The summary starts with the alternative and what it relaxes, for example "חלופה 1, משחררת תקציב". `round` counts the revision rounds of that alternative and restarts at 1, so it never exceeds 2.
+- `everyone_travels` excludes one traveler at a time, in scenario order, from those reported (`PASSPORT` or `BUDGET_PERSONAL`), never all of them at once and never anyone else, even if leaving them home would also open a destination: `BUDGET_PERSONAL` can name every capped traveler when each fits alone but not together.
+- Each selected candidate runs through `budget`, `itinerary` and `compliance` with at most 2 attempts, used for hard vetoes and quality notes alike. A second attempt that ends worse returns to the better draft; open quality notes become `WARNING` with tradeoffs. The gates and the closing rules are those of the main run (SPEC §6).
+- Every message is logged in the main trace. The summary starts with what the candidate relaxes and who stays home, for example "מועמד לחלופה, משחרר תקציב". It gets its number only when `compliance` approves it (SPEC §6). `round` counts the revision rounds of that alternative and restarts at 1, so it never exceeds 2.
 - When `budget` is relaxed, the `budget` agent receives the destination's minimum cost, overall and with a quiet hotel for travelers who asked for one. Code passes the alternative's cost, the excess over the budget and that minimum to the narrative LLM, then checks that all three numbers appear in `question_for_human` and appends the missing ones in a fixed sentence. There is no hard cap.
-- Only alternatives that pass `HardOutputGuard` (with their exact `relaxes` set) are retained. At least 2 valid alternatives passing `HardOutputGuard` are required; if < 2 survive, raise `ERR_ALTERNATIVES_INSUFFICIENT`.
+- Only alternatives that pass `HardOutputGuard` (with their exact `relaxes` set) are retained. At least 2 valid alternatives passing `HardOutputGuard` are required; if < 2 survive, log `escalate`, save the work under `.runs/`, write nothing to `outputs/` and raise `ERR_ALTERNATIVES_INSUFFICIENT` (exit `1`).
 
 ## 5. Data Model & Storage Strategy
 - **Read-Only World Index (`WorldRepository`):** Loaded once at startup into `O(1)` lookup dicts (`transport_by_id`, `hotels_by_id`, `activities_by_id`, plus `*_by_city` groupings).
@@ -145,7 +155,7 @@ Rule: hide from an agent only what it does not need to satisfy the hard rules an
 - **Risk — Tight Personal Budget (`s2`):** Mitigated via explicit prompt guidance in `budget_propose.txt` to leave activity money for travelers with a personal cap, deterministic visibility of `remaining_per_traveler` after logistics selection, and a `WARNING` when a middle day stays empty for lack of money.
 - **Risk — Prompt Drift Between Code & Submission Docs:** Single source of truth in `yourProjectCode/prompts/*.txt`, synchronized directly into `stage1..stage4/*.md` before submission.
 - **Risk — Daily Quota:** 20 requests per day observed on the free tier, below even one scenario at its worst case (23). Run scenario by scenario or switch model or plan (SPEC §7).
-- **Risk — False `infeasible`:** Pre-flight may find a destination feasible while no draft passes in 3 rounds. The escalation must then say that planning did not converge, not that no plan exists.
+- **Risk — False `infeasible`:** Pre-flight may find a destination feasible while no draft passes in 3 rounds. This is non-convergence, never `infeasible`: no output file is written, and the run exits `1` (SPEC §6).
 
 ## 8. travel_agent: Code Orchestration, One LLM Prompt
-Sequencing, vetoes and gating are deterministic Python, and `travel-agent.md` says so. The `travel_agent` has one focused LLM prompt: word `question_for_human` to the organizer and explain the violated constraints in plain Hebrew (`TravelAgentNarrative`). It runs only when Pre-flight found no feasible destination. If a destination was feasible and planning failed after 3 rounds, a fixed template is used with no call; a feasible plan makes no `travel_agent` LLM call either. That prompt is the full prompt recorded in `travel-agent.md`. If the call fails, or its answer fails the code checks (SPEC §6), code templates produce the same fields. The organizer is the traveler whose `notes` mark them as organizing the trip; otherwise a generic form is used.
+Sequencing, vetoes and gating are deterministic Python, and `travel-agent.md` says so. The `travel_agent` has one focused LLM prompt: word `question_for_human` to the organizer and explain the violated constraints in plain Hebrew (`TravelAgentNarrative`). It runs only when Pre-flight found no feasible destination and two alternatives were validated. A feasible plan and non-convergence make no `travel_agent` LLM call, and non-convergence has no narrative at all. That prompt is the full prompt recorded in `travel-agent.md`. If the call fails, or its answer fails the code checks (SPEC §6), code templates produce the same fields. The organizer is the traveler whose `notes` mark them as organizing the trip; otherwise a generic form is used.

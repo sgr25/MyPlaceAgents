@@ -179,7 +179,7 @@
 2. אותו דבר ב-streaming: האם 20 השניות הן זמן כולל, ומה מגיע בזמן החשיבה.
 3. `itinerary` על s2 ב-`low`, מול קריטריוני FR-13.
 
-**ארבע נקודות פתוחות להכרעה בתחילת T4.1:**
+**ארבע נקודות פתוחות להכרעה בתחילת T4.1** (הוכרעו ב-[שלב 4](../stage4-debate/decisions.md)):
 1. `build_itinerary_input` קורס ב-`KeyError` כשהיעד לא ב-`destinations_allowed`. ב-s1 עד s4 כל היעדים מותרים, ולכן זה לא קורה בהם.
 2. לפי `design.md` §3, גם לוגיסטיקה פסולה נשלחת ל-`itinerary`, הקריאה היקרה ביותר.
 3. לא מוגדר מה `run` עושה, ובאיזה קוד יציאה, אחרי `ERR_DAILY_QUOTA`, `ERR_LLM_OUTPUT_TRUNCATED`, `ERR_LLM_SCHEMA_VIOLATION` או `ERR_LLM_API_FATAL`.
