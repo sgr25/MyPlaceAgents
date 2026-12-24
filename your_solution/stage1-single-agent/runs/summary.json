@@ -1,6 +1,6 @@
 {
-  "runs": 5,
-  "hard_pass": 4,
+  "runs": 6,
+  "hard_pass": 5,
   "results": [
     {
       "run": "s2_run1",
@@ -42,6 +42,15 @@
     },
     {
       "run": "s3_run2",
+      "status": "feasible",
+      "invalid_json": false,
+      "false_infeasible": false,
+      "validator_crashed": false,
+      "validator_fails": [],
+      "hard_pass": true
+    },
+    {
+      "run": "s3_run3",
       "status": "feasible",
       "invalid_json": false,
       "false_infeasible": false,
