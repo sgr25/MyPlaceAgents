@@ -57,7 +57,7 @@ def test_std_26_open_notes_become_warnings_with_tradeoffs(world, scenarios) -> N
     assert warnings and all(w.severity == "WARNING" for w in warnings)
     assert any(t.traveler_id == quiet and "A-ETH-07" in t.issue for t in final.tradeoffs)
     notes, _ = check_quality(world, scenario, final)
-    assert "QUIET_NIGHTLIFE" not in {n.code for n in notes}
+    assert "QUIET_NIGHTLIFE" in {n.code for n in notes}  # a tradeoff never exempts it
     again, _ = demote_to_warnings(final, report.quality_notes)
     assert len(again.tradeoffs) == len(final.tradeoffs)
 

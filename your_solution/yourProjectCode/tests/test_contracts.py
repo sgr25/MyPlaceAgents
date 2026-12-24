@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from src import models
 from src.config import AppConfig, load_config
 from src.errors import (
     ERR_ALTERNATIVES_INSUFFICIENT,
@@ -24,7 +25,9 @@ from src.models import (
     Scenario,
     TimeWindow,
     TraceEvent,
+    TravelAgentNarrative,
     TripPlanOutput,
+    ViolationDetail,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -133,6 +136,22 @@ def test_config_defaults_and_role_overrides(monkeypatch: pytest.MonkeyPatch) -> 
     assert cfg.max_http_retries_per_scenario == 8
     assert cfg.temperature == 0.2
     assert cfg.thinking_level == "low"
+
+
+def test_compliance_has_no_model_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MODEL_COMPLIANCE", "unused-model")
+    assert "compliance" not in load_config(env_file=None).role_models
+    example = Path(__file__).resolve().parents[1] / ".env.example"
+    assert "MODEL_COMPLIANCE" not in example.read_text(encoding="utf-8")
+
+
+def test_contracts_of_the_removed_semantic_review_are_gone() -> None:
+    finding = {"severity": "QUALITY_REVISE", "target_agent": "itinerary", "message_he": "x"}
+    ViolationDetail(code="QUIET_NIGHTLIFE", **finding)
+    with pytest.raises(ValidationError):
+        ViolationDetail(code="SEMANTIC", **finding)
+    assert not hasattr(models, "AuditDecision")
+    assert set(TravelAgentNarrative.model_fields) == {"violated_constraints", "question_for_human"}
 
 
 def test_config_missing_api_key_raises(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -15,7 +15,6 @@ ROLE_ENV = {
     "travel_agent": "MODEL_TRAVEL_AGENT",
     "budget": "MODEL_BUDGET",
     "itinerary": "MODEL_ITINERARY",
-    "compliance": "MODEL_COMPLIANCE",
 }
 
 

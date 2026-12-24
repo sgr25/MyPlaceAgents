@@ -91,6 +91,57 @@ def test_std_23_empty_middle_days_but_not_travel_days(world, scenarios) -> None:
     }
 
 
+def _empty_days(world, scenario, relax=None):
+    """((traveler, day) as QUALITY_REVISE, (traveler, day) as WARNING) for an empty schedule."""
+    found = check_quality(world, scenario, eth_draft(scenario, days=[]), relax=relax)
+    for level, items in zip(("QUALITY_REVISE", "WARNING"), found, strict=True):
+        assert all(n.severity == level for n in items)
+    return tuple(_about(items, "EMPTY_DAY") for items in found)
+
+
+def test_std_23_only_group_money_missing_is_a_warning(world, scenarios) -> None:
+    """The cheapest activity in Eilat costs 45."""
+    scenario = scenarios["s1"]
+    cost = compute_budget(world, scenario, eth_draft(scenario, days=[])).total
+    middle = {
+        (i, d)
+        for i in traveler_ids(scenario)
+        for d in ("2027-03-08", "2027-03-09", "2027-03-10")
+    }
+
+    def spare(amount, relax=None):
+        tight = scenario.model_copy(update={"group_budget_ils": cost + amount})
+        return _empty_days(world, tight, relax)
+
+    assert spare(45) == (middle, set())
+    assert spare(44) == (set(), middle)
+    assert spare(44, relax={"budget"}) == (middle, set())
+
+
+def test_std_23_personal_cap_only_affects_its_owner(world, scenarios) -> None:
+    scenario = scenarios["s1"]
+    poor = traveler_ids(scenario)[3]
+    own = compute_budget(world, scenario, eth_draft(scenario, days=[])).per_traveler[poor]
+    notes, warnings = _empty_days(
+        world, _with_traveler(scenario, poor, personal_budget_ils=own + 44)
+    )
+    assert {i for i, _ in warnings} == {poor}
+    assert {i for i, _ in notes} == set(traveler_ids(scenario)) - {poor}
+
+
+def test_std_23_no_suitable_activity_is_silent_even_without_money(world, scenarios) -> None:
+    """On Saturday a quiet traveler limited to 1 step has nothing to do in Eilat."""
+    quiet = traveler_with_wish(scenarios["s2"], "שקט").id
+    scenario = _with_traveler(scenarios["s2"], quiet, max_steps=1)
+    cost = compute_budget(world, scenario, eth_draft(scenario, days=[])).total
+    for group in (scenario.group_budget_ils, cost):
+        notes, warnings = _empty_days(
+            world, scenario.model_copy(update={"group_budget_ils": group})
+        )
+        assert (quiet, "2027-03-13") not in notes | warnings
+        assert (quiet, "2027-03-12") in notes | warnings
+
+
 def test_std_25_quiet_traveler_at_nightlife(world, scenarios) -> None:
     scenario = scenarios["s1"]
     quiet = traveler_with_wish(scenario, "שקט").id
@@ -100,11 +151,12 @@ def test_std_25_quiet_traveler_at_nightlife(world, scenarios) -> None:
         notes, _ = check_quality(
             world, scenario, eth_draft(scenario, days=days, tradeoffs=tradeoffs)
         )
+        assert all(n.severity == "QUALITY_REVISE" for n in notes)
         return _about(notes, "QUIET_NIGHTLIFE")
 
     text = {"issue": "ערב ב-A-ETH-07", "decision": "משתתפים", "reason": "ביקשו להצטרף"}
     assert quiet_notes([]) == {(quiet, "A-ETH-07")}
-    assert quiet_notes([{**text, "traveler_id": quiet}]) == set()
+    assert quiet_notes([{**text, "traveler_id": quiet}]) == {(quiet, "A-ETH-07")}
     assert quiet_notes([text]) == {(quiet, "A-ETH-07")}
     other_id = {**text, "issue": "ערב ב-A-ETH-10", "traveler_id": quiet}
     assert quiet_notes([other_id]) == {(quiet, "A-ETH-07")}

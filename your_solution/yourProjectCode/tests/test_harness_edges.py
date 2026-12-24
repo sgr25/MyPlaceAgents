@@ -98,8 +98,8 @@ def test_demote_accepts_notes_without_two_ids(world, scenarios) -> None:
 
     def note(ids):
         return ViolationDetail(
-            code="SEMANTIC", severity="QUALITY_REVISE", target_agent="itinerary",
-            message_he="הסבר לא מדויק", offending_ids=ids,
+            code="QUIET_NIGHTLIFE", severity="QUALITY_REVISE", target_agent="itinerary",
+            message_he="שיבוץ לבילוי לילה", offending_ids=ids,
         )
 
     notes = [note([]), note([traveler]), note(["A-ETH-07"])]

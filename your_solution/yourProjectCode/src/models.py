@@ -34,7 +34,6 @@ ViolationCode = Literal[
     "EMPTY_DAY",
     "REPEAT_ACTIVITY",
     "QUIET_NIGHTLIFE",
-    "SEMANTIC",
 ]
 
 
@@ -112,17 +111,9 @@ class ViolationDetail(StrictModel):
     offending_ids: list[str] = Field(default_factory=list)
 
 
-class AuditDecision(StrictModel):
-    agent: Literal["budget", "compliance"]
-    decision: Literal["approve", "revise", "veto"]
-    summary_he: str
-    violations: list[ViolationDetail] = Field(default_factory=list)
-
-
 class TravelAgentNarrative(StrictModel):
     violated_constraints: list[str] = Field(default_factory=list)
     question_for_human: Optional[str] = None
-    tradeoffs_summary_he: str
 
 
 class AlternativePlan(StrictModel):
@@ -207,6 +198,7 @@ class DestinationFeasibility(StrictModel):
     feasible: bool
     blockers: list[ViolationDetail] = Field(default_factory=list)
     min_cost_ils: Optional[int] = None
+    min_cost_quiet_ils: Optional[int] = None
 
 
 class BudgetReport(StrictModel):

@@ -77,7 +77,9 @@ class _Trip:
     def mine(self, traveler_id: str, day: date) -> list:
         return [i for i in self.items.get(day.isoformat(), []) if traveler_id in i.traveler_ids]
 
-    def has_alternative(self, traveler: Traveler, day: date, current=None) -> bool:
+    def has_alternative(
+        self, traveler: Traveler, day: date, current=None, ignore_budget: bool = False
+    ) -> bool:
         """SPEC §6 "suitable alternative" for one slot (current=None means an empty day)."""
         used = {
             i.activity_id for d in self.dates for i in self.mine(traveler.id, d)
@@ -113,7 +115,7 @@ class _Trip:
             # A shared meal moves as one table, so everyone at it pays the difference.
             payers = table if food else {traveler.id}
             left = self.budget.remaining_per_traveler_ils
-            if "budget" not in self.relax and (
+            if not ignore_budget and "budget" not in self.relax and (
                 extra * len(payers) > self.budget.remaining_group_ils
                 or any(left.get(p) is not None and extra > left[p] for p in payers)
             ):
@@ -241,8 +243,13 @@ def check_quality(
         done: list[dict] = []
         for day in trip.dates:
             items = sorted(trip.mine(tid, day), key=lambda i: i.start)
-            if not items and trip.start < day < trip.end and trip.has_alternative(traveler, day):
-                add("EMPTY_DAY", f"ל{name} אין פעילות ביום אמצע", [tid, day.isoformat()])
+            if not items and trip.start < day < trip.end:
+                ids = [tid, day.isoformat()]
+                if trip.has_alternative(traveler, day):
+                    add("EMPTY_DAY", f"ל{name} אין פעילות ביום אמצע", ids)
+                elif trip.has_alternative(traveler, day, ignore_budget=True):
+                    message = f"ל{name} אין פעילות ביום אמצע, כי לא נשאר תקציב לפעילות מתאימה"
+                    add("EMPTY_DAY", message, ids, level="WARNING")
             today: set[str] = set()
             for item in items:
                 aid = item.activity_id
@@ -253,11 +260,7 @@ def check_quality(
                         add("DUPLICATE_SAME_DAY", f"{name}: אותה פעילות פעמיים ביום", [tid, aid])
                 elif aid in earlier and trip.has_alternative(traveler, day, item):
                     add("REPEAT_ACTIVITY", f"{name}: פעילות שחוזרת אף שיש חלופה", [tid, aid])
-                if (
-                    activity["category"] == "nightlife"
-                    and WISH_QUIET in traveler.wishes
-                    and not any(mentions(t, tid, aid) for t in draft.tradeoffs)
-                ):
+                if activity["category"] == "nightlife" and WISH_QUIET in traveler.wishes:
                     add("QUIET_NIGHTLIFE", f"{name} ביקש/ה שקט ומשובץ/ת לבילוי לילה", [tid, aid])
                 today.add(aid)
             earlier |= today

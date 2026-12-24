@@ -8,6 +8,7 @@ from datetime import date
 from itertools import product
 
 from src.models import DestinationFeasibility, Scenario, Traveler, ViolationDetail
+from src.tools.compliance_check import WISH_QUIET
 from src.world import WorldRepository
 
 DOW = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
@@ -175,6 +176,29 @@ def _true_min_cost(
     return cheapest, blockers
 
 
+def _min_quiet_cost(
+    world: WorldRepository,
+    destination: str,
+    travelers: list[Traveler],
+    start: date,
+    end: date,
+    scenario: Scenario,
+    relax_budget: bool,
+) -> int | None:
+    """min_cost_ils with a quiet hotel for whoever asked. None only if no such stay exists."""
+
+    def allowed(hotel: dict, traveler: Traveler) -> bool:
+        return _hotel_ok(hotel, traveler) and (WISH_QUIET not in traveler.wishes or hotel["quiet"])
+
+    best: int | None = None
+    cheapest: int | None = None
+    for total, costs in _priced_stays(world, destination, travelers, start, end, allowed):
+        cheapest = total if cheapest is None else min(cheapest, total)
+        if relax_budget or _within_budget(scenario, travelers, total, costs):
+            best = total if best is None else min(best, total)
+    return cheapest if best is None else best
+
+
 def preflight_check(
     world: WorldRepository,
     scenario: Scenario,
@@ -248,6 +272,9 @@ def preflight_check(
                 feasible=not blockers,
                 blockers=blockers,
                 min_cost_ils=min_cost,
+                min_cost_quiet_ils=_min_quiet_cost(
+                    world, destination, travelers, start, end, scenario, "budget" in relax
+                ),
             )
         )
     return results

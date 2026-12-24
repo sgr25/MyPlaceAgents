@@ -66,7 +66,7 @@ Build an automated, deterministic-guarded multi-agent system ("The Trip Quest") 
 - **Security & Repo Hygiene:** Public repository. Never commit `.env`, API keys, `.venv/`, `__pycache__/`, `.runs/`, or `context_bundle.txt`. Commit `.env.example` with key names only.
 
 ## Specified, Not Yet Implemented
-Check levels, quality checks, counters, cache, best draft, alternative selection, output guard and resume exist and are tested (T3.0). Still missing: the agents and their prompts, the orchestration loop and its trace, the `run` / `agent` CLI (including `--force` and `--no-cache`), the narrative fallback and the response schema. The Stage 2 team decisions are in the spec but not yet in the code (T3.0b, T4.1).
+Check levels, quality checks, counters, cache, best draft, alternative selection, output guard and resume exist and are tested (T3.0). Still missing: the agents and their prompts, the orchestration loop and its trace, the `run` / `agent` CLI (including `--force` and `--no-cache`), the narrative fallback and the response schema. The Stage 2 decisions that touch the orchestrator are in the spec but not yet in the code (T4.1).
 
 ## 5. Acceptance Criteria
 1. `pytest -v` passes 100% (unit, contract, mock-integration, repo hygiene) with 0 live API calls required.

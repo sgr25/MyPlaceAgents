@@ -39,7 +39,7 @@ def demote_to_warnings(
     """Turns open notes into WARNINGs and records a tradeoff where none covers one."""
     tradeoffs = list(draft.tradeoffs)
     for note in notes:
-        # Usually [traveler, id]; a semantic note may carry only one of them, or neither.
+        # Usually [traveler, id]; a note may carry only one of them, or neither.
         ids = note.offending_ids
         traveler_id = ids[0] if ids and ids[0] in draft.traveler_ids else None
         rest = ids[1:] if traveler_id else ids
