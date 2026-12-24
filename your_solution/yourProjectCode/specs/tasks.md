@@ -17,16 +17,17 @@ Execute tasks strictly in order. For every logic module, follow **Red -> Green -
 ## Milestone 2: Stage 1 (Naive Single Agent) & Stage 2 (Team Design Docs)
 - [x] **T2.1 — Stage 1 Naive Single Agent:** `stage1_baseline.py`, `stage1_checks.py`, `prompts/stage1_single.txt`.
 - [x] **T2.2 — Execute Stage 1 & Document Failures:** Run on `s2`, `s3`; fill `your_solution/stage1-single-agent/{prompt.md,failure-log.md}` (>= 3 real cited failures).
-- [ ] **T2.3 — Populate Stage 2 Design Artifacts:** Fill `your_solution/stage2-team-design/{roles.md,team-diagram.md}` mapped to Stage 1 failures. Every row in `roles.md` must specify (a) the exact allowed tools/data files and (b) a direct mapping to a specific cited failure from Stage 1's `failure-log.md`.
+- [x] **T2.3 — Populate Stage 2 Design Artifacts:** Fill `your_solution/stage2-team-design/{roles.md,team-diagram.md}` mapped to Stage 1 failures. Every row in `roles.md` must specify (a) the exact allowed tools/data files and (b) either a specific cited failure from Stage 1's `failure-log.md` ("נצפה") or a design consideration labelled as such ("שיקול תכנוני").
 
 ## Milestone 3: Specialized Agents & Stage 3 Isolated Tests
 - [x] **T3.0 — Align Code to Spec (TDD):** three levels; `tools/quality_check.py`, `tools/documents.py`, `cache.py`, `orchestrator/{best_draft,alternatives,guard,runs}.py`; separate logical and retry limits (STD-21..25, 29, 32 in full; 26..28 and 30 at unit level, their integration part belongs to T4.1).
+- [ ] **T3.0b — Sync Code to the Stage 2 Decisions (TDD, blocks T3.1):** [RED] update STD-23, STD-25, the `SEMANTIC` case in `test_harness_edges.py`, and add STD-40 -> [GREEN] `models.py` (remove `SEMANTIC`, `AuditDecision`, `tradeoffs_summary_he`; add `min_cost_quiet_ils`), `config.py` and `.env.example` (remove `MODEL_COMPLIANCE`), `quality_check.py` (no tradeoff exemption for `QUIET_NIGHTLIFE`; `EMPTY_DAY` as `WARNING` when only money is missing), `preflight.py` (`min_cost_quiet_ils`), `best_draft.py` (drop the semantic-note comment). Logging the alternatives in the main trace and the other integration tests (STD-18, 28, 41..43) belong to T4.1. Done when `pytest` is 100% green.
 - [ ] **T3.1 — Base Agent & Prompts (`src/agents/base.py`, `prompts/*.txt`).**
 - [ ] **T3.2 — Implement `budget_agent.py`, `itinerary_agent.py`, `compliance_agent.py`.**
 - [ ] **T3.3 — Isolated Stage 3 CLI & Artifacts:** Wire `agent` subcommand; populate `your_solution/stage3-agents/{budget,itinerary,compliance}/{agent.md,test_input.json,test_output.json}`; include a short "מה למדנו" (lessons learned) line in each agent's `agent.md`; remove `_example-agent/`.
 
 ## Milestone 4: Orchestrator, AlternativeSubPipeline & Stage 4 E2E
-- [ ] **T4.1 — Trace Recorder, Alternatives & Orchestrator (`src/orchestrator/{trace.py,alternatives.py,travel_agent.py}`):** [RED] `tests/test_orchestrator_mock.py` (STD-15..18, 27, 31) -> [GREEN] implement full State Machine + `HardOutputGuard`.
+- [ ] **T4.1 — Trace Recorder, Alternatives & Orchestrator (`src/orchestrator/{trace.py,alternatives.py,travel_agent.py}`):** [RED] `tests/test_orchestrator_mock.py` (STD-15..18, 27, 28, 31, 41..43) -> [GREEN] implement full State Machine + `HardOutputGuard`.
 - [ ] **T4.2 — CLI Full Run & Summary Printer (`src/cli.py`).**
 - [ ] **T4.3 — Live E2E Execution & Self-Validation:** Run `s1`–`s4` -> `your_solution/outputs/`, verify `python3 instructions_and_data/selfValidationTool/validate.py` exits `0`.
 - [ ] **T4.4 — Populate Stage 4 Documentation:** Fill `your_solution/stage4-travel-agent/{travel-agent.md,flow.md,rules.md}`. `travel-agent.md` states that orchestration is code and quotes the one `travel_agent` LLM prompt.

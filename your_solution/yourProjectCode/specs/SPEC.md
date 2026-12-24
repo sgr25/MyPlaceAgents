@@ -103,23 +103,16 @@ class ViolationDetail(StrictModel):
         "DOCUMENTS", "TRANSPORT", "LODGING", "GROUNDING", "ACTIVITY_CLOSED",
         "ACTIVITY_HOURS", "ACTIVITY_DURATION", "STEPS", "DIETARY",
         "TIMING", "OVERLAP", "BUDGET_GROUP", "BUDGET_PERSONAL", "SOFT_WISH",
-        "DUPLICATE_SAME_DAY", "EMPTY_DAY", "REPEAT_ACTIVITY", "QUIET_NIGHTLIFE", "SEMANTIC"
+        "DUPLICATE_SAME_DAY", "EMPTY_DAY", "REPEAT_ACTIVITY", "QUIET_NIGHTLIFE"
     ]
     severity: Literal["HARD_VETO", "QUALITY_REVISE", "WARNING"]
     target_agent: Literal["budget", "itinerary"]
     message_he: str
     offending_ids: list[str] = Field(default_factory=list)
 
-class AuditDecision(StrictModel):
-    agent: Literal["budget", "compliance"]
-    decision: Literal["approve", "revise", "veto"]  # any rejection is "veto"; severity tells hard from quality
-    summary_he: str
-    violations: list[ViolationDetail] = Field(default_factory=list)
-
 class TravelAgentNarrative(StrictModel):
     violated_constraints: list[str] = Field(default_factory=list)  # non-empty when infeasible
     question_for_human: Optional[str] = None  # required when infeasible
-    tradeoffs_summary_he: str
 
 class AlternativePlan(StrictModel):
     relaxes: list[RelaxKey] = Field(min_length=1)
@@ -196,6 +189,7 @@ class DestinationFeasibility(StrictModel):
     feasible: bool
     blockers: list[ViolationDetail] = Field(default_factory=list)
     min_cost_ils: Optional[int] = None
+    min_cost_quiet_ils: Optional[int] = None  # same, with a quiet hotel for every "שקט" traveler; None if impossible
 
 class BudgetReport(StrictModel):
     total: int
@@ -268,17 +262,17 @@ class ComplianceReport(StrictModel):
 | **STD-15** | Integration (Mock LLM) | Round 1 `compliance` hard veto -> Round 2 `itinerary` revise -> approve | `status="feasible"`, `round <= 2`, `trace` shows `propose -> veto -> revise -> approve` (a `compliance` quality rejection is also `veto`), exact `budget.total`. |
 | **STD-16** | Integration (Mock LLM) | Cumulative rejection memory check across Rounds 1 -> 2 -> 3 | Round 2 & 3 prompts include all prior `offending_ids` and violation messages. |
 | **STD-17** | Integration (Mock LLM) | `HARD_VETO` in all 3 rounds | Stops at `round=3`, logs `escalate`, runs `AlternativeSubPipeline`, returns `status="infeasible"`. |
-| **STD-18** | Integration (Mock LLM) | `s4` Pre-flight 0 feasible destinations | Logs blockers + `escalate` with `round <= 3`, emits >= 2 fully validated alternatives. |
+| **STD-18** | Integration (Mock LLM) | `s4` Pre-flight 0 feasible destinations | First event: `travel_agent` `propose` with the blockers, no `veto` for them. `budget`, `itinerary` and `compliance` events of each alternative are logged with its prefix, `round` restarts at 1 and stays <= 2. Last event `escalate`. Emits >= 2 fully validated alternatives. |
 | **STD-19** | Contract / Hygiene | Scan repo files & validate schemas | No `.env` tracked, `.env.example` exists with empty values, no `AIza`/`sk-` secrets, `TraceEvent(round=4)` raises `ValidationError`. |
 | **STD-20** | E2E (Live API) | `cli run --scenarios s1 s2 s3 s4` followed by `validate.py` | Exit code `0`, 0 failures, `s1..s3` feasible, `s4` infeasible with >= 2 valid alternatives. Default `pytest` stays 100% offline; STD-20 runs live only in T4.3. |
 | **STD-21** | Regression (`compliance`, `budget`) | `example_trip_plan.json` (s0) | 0 `HARD_VETO`. Quality notes equal the list in §6 and do not block. |
 | **STD-22** | Unit (quality) | Same `activity_id` twice on one day, not overlapping | `QUALITY_REVISE`; none for food with no suitable alternative. |
-| **STD-23** | Unit (quality) | Middle day empty while a suitable activity exists | `QUALITY_REVISE`; arrival and departure days never. |
+| **STD-23** | Unit (quality) | Middle day empty while a suitable activity exists | `QUALITY_REVISE`; `WARNING` when only money rules out every activity; arrival and departure days never. |
 | **STD-24** | Unit (quality) | Repeat across days with and without an alternative | `QUALITY_REVISE` / nothing. |
-| **STD-25** | Unit (quality) | `"שקט"` traveler at nightlife, with and without a matching tradeoff | Nothing / `QUALITY_REVISE`. A tradeoff with no `traveler_id`, or one that names another id, does not exempt. |
+| **STD-25** | Unit (quality) | `"שקט"` traveler at nightlife, with and without a matching tradeoff | `QUALITY_REVISE` in both cases. |
 | **STD-26** | Integration (Mock LLM) | Quality note still open in Round 3 | `status="feasible"`, level `WARNING`, reasoned tradeoff, never `infeasible`. |
 | **STD-27** | Integration (Mock LLM) | Round 2 hard-valid, Round 3 breaks a hard constraint | Round 2 draft returned, `revise` logged. |
-| **STD-28** | Integration (Mock LLM) | Draft fails a code `HARD_VETO` | No semantic LLM call in that round. |
+| **STD-28** | Integration (Mock LLM) | Any draft reviewed by `compliance` | No LLM call is made by `compliance`. |
 | **STD-29** | Unit (`llm_client`) | Transient errors, schema repair, daily quota, cache hit | Logical calls (15) and HTTP retries (8) are counted and logged separately; a daily quota error is not retried; a cache hit counts as neither. |
 | **STD-30** | Integration (Mock LLM) | Interrupted run started again | Finished scenarios skipped, cached calls not repeated. |
 | **STD-31** | Integration (Mock LLM) | `travel_agent` LLM call fails | Template narrative; organizer name from the scenario, generic form if none. |
@@ -288,8 +282,12 @@ class ComplianceReport(StrictModel):
 | **STD-35** | Unit (`budget_calc`) | Cap broken by logistics alone / only with activities | `target_agent` `budget` / `itinerary`. |
 | **STD-36** | Unit (`preflight`) | Only one traveler's cap cannot be met | `BUDGET_PERSONAL` with `[traveler_id, destination]`. |
 | **STD-37** | Unit (quality) | Repeated date in `days`; shared meal swap; quiet hotel dearer than the cheapest | All items checked; difference paid per diner; `WARNING` only below the quiet-hotel minimum. |
-| **STD-38** | Unit (best draft) | Many wishes unmet vs. one activity repeated by the whole group; a semantic note with fewer than 2 ids | The repeat draft wins; demotion does not fail. |
+| **STD-38** | Unit (best draft) | Many wishes unmet vs. one activity repeated by the whole group; a note with fewer than 2 ids | The repeat draft wins; demotion does not fail. |
 | **STD-39** | Unit (`llm_client`) | Non-transient error, unconfigured client, daily-quota wordings, repair prompt, `thinking_level` | `ERR_LLM_API_FATAL` with the key redacted and no retry; quota not retried; the validation error is in the repair prompt; `thinking_level` is sent and is part of the cache key; a network drop (`httpx.TransportError`, `ConnectionError`) is retried. |
+| **STD-40** | Unit (`preflight`) | `s4` with `relax={"budget"}` | `LON`: `min_cost_ils == 21305`, `min_cost_quiet_ils == 22185`. |
+| **STD-41** | Integration (Mock LLM) | Alternative that relaxes `budget` | `question_for_human` carries the cost, the excess and the minimum, all computed by code, also when the LLM text omits them. |
+| **STD-42** | Integration (Mock LLM) | A call fails 3 times with a transient error | `ERR_LLM_API_TRANSIENT`: the scenario stops with no further call and no output file; a rerun resumes it. If the failing call is the narrative, templates are used instead. |
+| **STD-43** | Integration (Mock LLM) | Feasible plan with a middle day empty for lack of money; draft returned after Round 3 with open notes | First case: the `compliance` `approve` names the empty day. Second case: no `compliance` event after its last `veto`; the final `travel_agent` `approve` names every open `WARNING`. Only the demoted notes have a code tradeoff. |
 
 ## 6. Check Levels (single source of truth)
 
@@ -298,31 +296,35 @@ The reviewer's only name is `compliance` (agent, trace and documents). `HardOutp
 | Level | Effect | Findings |
 | :--- | :--- | :--- |
 | `HARD_VETO` | Blocks. Can lead to `infeasible`. | Stricter than `validate.py` on model junk: empty or repeated `traveler_ids`, empty room, activity with no participants, excluded traveler left in a booking. Every `validate.py` rule: grounding and missing or invalid ids, destination, `abroad_only`, everyone travels, passport, documents, transport, beds and rooms, group and personal budget, steps, days and hours (including Shabbat), `duration_min`, arrival and departure timing, overlap, vegetarian food. |
-| `QUALITY_REVISE` | Back to the agent while a round is left. Never causes `infeasible`. | `DUPLICATE_SAME_DAY`, `EMPTY_DAY`, `REPEAT_ACTIVITY`, `QUIET_NIGHTLIFE`, `SOFT_WISH`, `SEMANTIC`. |
+| `QUALITY_REVISE` | Back to the agent while a round is left. Never causes `infeasible`. | `DUPLICATE_SAME_DAY`, `EMPTY_DAY`, `REPEAT_ACTIVITY`, `QUIET_NIGHTLIFE`, `SOFT_WISH`. |
 | `WARNING` | Does not block. | A quality note still open in Round 3 (with a tradeoff), a wish the catalog cannot satisfy, soft remarks. |
 
 **Suitable alternative** (for one traveler and slot): an activity of the chosen destination that the traveler does not already have in the trip, open that day, within `max_steps` and diet, long enough inside opening hours and the arrival/departure window, not overlapping the traveler's other items, and affordable within both the group and personal budget after the swap. For food the alternative is another food activity that suits the diet of everyone sharing that meal, so the rule never splits the table; if none exists there is no note. Otherwise the alternative is a non-food activity. Nightlife is never an alternative for a traveler who wishes `"שקט"`.
 
 - `DUPLICATE_SAME_DAY`: same traveler, same `activity_id`, same date, not overlapping, and a suitable alternative exists.
-- `EMPTY_DAY`: a traveler has nothing on a middle day and a suitable activity exists. Arrival and departure days are exempt.
+- `EMPTY_DAY`: a traveler has nothing on a middle day and a suitable activity exists. If the only thing missing is money (an activity would be suitable without the affordability condition), it is a `WARNING`, never silent. Arrival and departure days are exempt.
 - `REPEAT_ACTIVITY`: same traveler and `activity_id` on different dates, and any suitable alternative exists. In Round 3 a repeat that serves a traveler's wish may stay, with a tradeoff.
-- `QUIET_NIGHTLIFE`: a `"שקט"` traveler in a nightlife activity, unless a tradeoff has that `traveler_id`, names the activity id inside `issue` / `decision` / `reason`, and gives a reason. `tradeoffs` keeps the official four fields; hotel and transport ids go in the text the same way.
+- `QUIET_NIGHTLIFE`: a `"שקט"` traveler in a nightlife activity. A tradeoff never exempts it. `tradeoffs` keeps the official four fields; activity, hotel and transport ids go inside the text.
 - `SOFT_WISH`: `"טבע"`, `"חיי לילה"` or `"שקט"` (hotel) unmet. It is a `WARNING` only when code proves, from lower bounds, that the chosen destination cannot meet it under the hard rules (no quiet accessible hotel, or no activity of the category that is open, accessible, inside the travel window of any transport and affordable). Otherwise, a forgotten wish included, it is `QUALITY_REVISE`.
-- `SEMANTIC`: `compliance` LLM finding, such as an explanation claiming a wish was met when it was not. Best-effort; runs only on a draft with no `HARD_VETO`.
+- **Known limit:** `compliance` is code only. It does not check whether free text (`tradeoffs`, summaries) is true. `roles.md` and `rules.md` say so.
 
-**Round 3:** open quality notes become `WARNING`. Code adds a tradeoff (`traveler_id`, the id in the text, what was left unresolved and why) where no model tradeoff covers it.
+**Round 3:** open quality notes become `WARNING`. The same happens when the attempts of an alternative run out. For these demoted notes only, `travel_agent` code adds a tradeoff (`traveler_id`, the id in the text, what was left unresolved and why) where no model tradeoff covers it. Any other `WARNING` gets no tradeoff.
 
-**Trace:** every `compliance` rejection is logged as `veto`, with a Hebrew summary that says whether a hard rule or quality was the cause. `severity` still decides the outcome: `QUALITY_REVISE` never causes `infeasible`.
+**Open warnings are never silent:** the `summary` of a `compliance` `approve` lists every open `WARNING`, for example a middle day left empty for lack of money. When the returned draft was not approved by `compliance` (notes demoted after the last round, or a return to an earlier draft), `compliance` does not review it again and its last `veto` stands. Instead, the `summary` of the final `travel_agent` `approve` lists every open `WARNING` of that draft, demoted notes included, in addition to their tradeoffs. For an alternative, the final `escalate` lists them.
 
-**Best draft:** among drafts with no `HARD_VETO`, `best_hard_valid_plan` has the fewest `SOFT_WISH`, `QUIET_NIGHTLIFE`, `EMPTY_DAY` and `SEMANTIC` notes; then the fewest distinct `(code, activity_id)` among `DUPLICATE_SAME_DAY` and `REPEAT_ACTIVITY`; then the cheaper, then the newer. A draft with no quality notes is approved at once. If Round 3 breaks a hard constraint, or the call cap is reached, and such a draft exists, it is returned, logged as `revise`, and its notes become `WARNING` with tradeoffs.
+**Trace:** every `compliance` rejection is logged as `veto`, with a Hebrew summary that starts with the kind of cause: "חוק", "תקציב" or "איכות" (several if several apply). `compliance` is the only agent that logs `veto`. `severity` still decides the outcome: `QUALITY_REVISE` never causes `infeasible`.
+
+**Best draft:** among drafts with no `HARD_VETO`, `best_hard_valid_plan` has the fewest `SOFT_WISH`, `QUIET_NIGHTLIFE` and `EMPTY_DAY` notes; then the fewest distinct `(code, activity_id)` among `DUPLICATE_SAME_DAY` and `REPEAT_ACTIVITY`; then the cheaper, then the newer. A draft with no quality notes is approved at once. If Round 3 breaks a hard constraint, or the call cap is reached, and such a draft exists, it is returned, logged as `revise`, and its notes become `WARNING` with tradeoffs.
 
 **Expected on s0** (do not block it; asserted by STD-21): `REPEAT_ACTIVITY` on 2027-03-17 for `A-ETH-01` (two travelers) and `A-ETH-08` (one traveler), nothing else. The repeated meals at `A-ETH-06` give no note: it is the only vegetarian restaurant in Eilat.
 
 ## 7. Quota-Safe Execution
 
 - **Two limits, per scenario:** `MAX_LOGICAL_CALLS=15` model calls (agents, a schema repair and alternatives) and `MAX_HTTP_RETRIES=8` retries of transient errors (`429`, `500`, `502`, `503`, `504`, timeout, `httpx.TransportError`, `ConnectionError`), at most 2 for one call, after 30s and 60s. Both counters are logged separately. Worst case 23 requests, above the free tier's 20 per day. Every other error is `ERR_LLM_API_FATAL` and is not retried. A daily-quota `429` (matched case-insensitively: `per day`, `daily`, `quota_exceeded`) is not retried (`ERR_DAILY_QUOTA`); using up the retry limit raises `ERR_RETRY_LIMIT`.
-- **Spending order:** `budget` cost audit is code only. `compliance` calls the LLM only on a draft with no `HARD_VETO`. `AlternativeSubPipeline` stops at 2 valid alternatives. Each alternative gets at most 2 internal attempts. The worst path (3 failed rounds, 2 alternatives using both attempts, narrative) is 15 calls, with no margin for a schema repair or a failed candidate.
+- **Spending order:** only `budget`, `itinerary` and the infeasible narrative call the LLM; `compliance` never does. With no revisions a feasible scenario takes 2 calls and an infeasible one 5. `AlternativeSubPipeline` stops at 2 valid alternatives. Each alternative gets at most 2 internal attempts. The worst path (3 failed rounds, 2 alternatives using both attempts, narrative) is 15 calls, with no margin for a schema repair or a failed candidate.
 - **Limit reached:** return `best_hard_valid_plan` if there is one; otherwise write nothing and exit with the error.
+- **Transient failure (fail-fast):** when a call still fails after its 2 retries (`ERR_LLM_API_TRANSIENT`), the orchestrator stops the scenario at once, makes no further call and writes no output for it, so a later run resumes it. Finished scenarios and cached responses are kept. Exception: if the failing call is the infeasible narrative, which is the last call, templates are used (FR-21).
+- **Call budget:** at least 16 successful calls until the end of Stage 4: 11 for the four scenarios with no revisions (2 + 2 + 2 + 5), 2 for the isolated Stage 3 tests and 3 smoke calls (one per LLM schema: logistics, itinerary, narrative).
 - **Alternatives:** two must differ in destination, travelers or hotels. Code validates each against the `HARD_VETO` rules it did not relax and tries the next candidate when one fails.
 - **Non-convergence:** if Pre-flight found a feasible destination and no draft passed, the reason says the planning did not converge in 3 rounds. It is a safety net to investigate and fix, not a wanted final result: such a scenario is not treated as finished.
 - **Resume:** scenarios run one at a time; unless `--force`, a scenario is skipped when its outputs pass `HardOutputGuard` and, if `infeasible`, Pre-flight also finds no feasible destination.

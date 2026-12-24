@@ -4,7 +4,7 @@
 **Pattern:** Hub-and-Spoke Multi-Agent Orchestration wrapped in a Deterministic Harness (4 agents total) implemented as a modular Python 3.11+ CLI package with a single entrypoint (`src/cli.py`).
 
 - **Orchestrator (`travel_agent`):** Deterministic Python state machine managing workflow sequencing, bounded revision rounds (`1..3`), cumulative rejection memory, trace recording, hard output gating, and alternative sub-pipelines. Uses LLM only for final escalation synthesis (`violated_constraints` & `question_for_human` phrasing).
-- **Specialized Agents (`budget`, `itinerary`, `compliance`):** Stateless role modules invoked only by `travel_agent`, combining scoped information visibility (Information Hiding), deterministic domain tools, and structured Pydantic LLM calls.
+- **Specialized Agents (`budget`, `itinerary`, `compliance`):** Stateless role modules invoked only by `travel_agent`, combining scoped information visibility (Information Hiding) and deterministic domain tools. `budget` and `itinerary` make structured Pydantic LLM calls; `compliance` is code only.
 
 ## 2. High-Level Architecture Diagram (HLD)
 
@@ -22,9 +22,9 @@ flowchart TD
     end
 
     subgraph Agents["Specialized Agents (Hub-and-Spoke)"]
-        BUD["budget Agent\nMode A: Logistics + Envelope (LLM)\nMode B: Cost Audit (code only)"]
+        BUD["budget Agent\nLogistics Proposal (LLM)"]
         ITI["itinerary Agent\nDaily Schedule + Tradeoffs"]
-        CMP["compliance Agent\nRules Audit + Veto Routing"]
+        CMP["compliance Agent\nRules, Budget and Quality Audit (code only, sole veto)"]
     end
 
     LLM["LLMClient (google-genai)\nStructured Output + Retry + CircuitBreaker"]
@@ -33,22 +33,21 @@ flowchart TD
     TA <--> ITI
     TA <--> CMP
 
-    BUD --> PF
-    BUD --> CALC
-    CMP --> PF
+    TA --> PF
+    TA --> CALC
+    CMP --> CALC
     CMP --> COMP
 
     BUD --> LLM
     ITI --> LLM
-    CMP --> LLM
     TA --> LLM
 
     TA --> TRACE
     TA --> GUARD
     GUARD -->|Pass| OUT["your_solution/outputs/\ntrip_plan_<sid>.json & trace_<sid>.json"]
     GUARD -->|Fail & round < 3| TA
-    GUARD -->|0 Feasible Dest OR round == 3 Fail| ALT["AlternativeSubPipeline\n(Relax 1 Constraint -> Validate)"]
-    ALT --> OUT
+    TA -->|0 Feasible Dest OR round == 3 Fail| ALT["AlternativeSubPipeline\n(Relax 1 Constraint -> same agents -> Validate)"]
+    ALT --> TA
 ```
 
 ## 3. Orchestration Sequence & Veto Flow
@@ -66,27 +65,23 @@ sequenceDiagram
     PF-->>TA: Feasible destinations + hard blockers per blocked destination
 
     alt 0 feasible destinations (e.g., s4)
-        TA->>CMP: Record compliance blockers (trace round=1)
-        TA->>BUD: Record budget blockers (trace round=1)
-        TA->>TA: AlternativeSubPipeline (stop at 2 valid alternatives)
-        TA->>TA: Narrative (LLM, template on failure) & log action=escalate
+        TA->>TA: Log propose - why each destination is blocked (round=1)
+        TA->>TA: AlternativeSubPipeline via budget, itinerary, compliance (logged, stop at 2 valid)
+        TA->>TA: Narrative (LLM, template on failure) & log action=escalate (last event)
         TA-->>GUARD: Validate infeasible payload + all alternatives
     else >= 1 feasible destination
         loop round = 1 to 3
             alt round == 1 or logistics_revision_needed
-                TA->>BUD: Mode A - destination, transport, lodging
+                TA->>BUD: Propose/Revise destination, transport, lodging
                 BUD-->>TA: LogisticsProposal (code adds documents and budget envelope)
             end
             alt round == 1 or schedule_revision_needed
                 TA->>ITI: Propose/Revise activities + tradeoffs (with cumulative rejection history)
                 ITI-->>TA: ItineraryProposal
             end
-            TA->>TA: Code checks (hard rules, budget, quality)
-            alt no HARD_VETO
-                TA->>CMP: Semantic check (LLM, best-effort)
-                CMP-->>TA: approve | veto (quality)
-                TA->>TA: Update best_hard_valid_plan
-            end
+            TA->>CMP: Review the draft (code: hard rules, budget, quality)
+            CMP-->>TA: approve | veto (kind of cause in the summary)
+            TA->>TA: Update best_hard_valid_plan if no HARD_VETO
             alt no HARD_VETO and no quality note
                 TA->>GUARD: Final check + exact budget.total
                 Note over TA: Break loop, log approve
@@ -103,11 +98,13 @@ sequenceDiagram
 
 ## 4. Key Component Details
 
-### 4.1 Information Hiding Matrix (Authentic Conflict Generation)
-- **`budget` (Mode A — Logistics Proposal):** Receives scenario budgets, dates, `destinations_allowed` (filtered to Pre-flight feasible set), `wishes` relevant to quiet lodging, `max_steps` for hotel accessibility, `transport.json`, `hotels.json`, and `rules.json`. Does NOT see `activities.json` in Mode A.
-- **`itinerary` (Schedule Proposal):** Receives chosen `destination`, exact computed arrival/departure activity windows per traveler (`arrive + transfer_min`, `depart - buffer - transfer_min`), `activities.json` filtered to the destination, traveler `wishes`, `dietary` and `max_steps`, and the remaining activity budget envelope (group + per-traveler). Does NOT see hotel/flight pricing or passport rules.
-- **`compliance` (Rules Audit):** Code produces the full `ComplianceReport` and the Hebrew veto messages. The `compliance` LLM runs only on a draft with no `HARD_VETO`, checks meaning (for example a false claim in a tradeoff) and can only ask for revision or warn.
-- **`budget` (Mode B — Cost Audit):** Code only, no LLM call. Turns the deterministic `BudgetReport` into an `AuditDecision`; vetoes when group or personal caps are exceeded.
+### 4.1 Information Hiding Matrix
+Rule: hide from an agent only what it does not need to satisfy the hard rules and quality rules of its own scope. Never hide a constraint in order to produce a veto (FR-10).
+- **`budget` (Logistics Proposal, LLM):** Sees the feasible destinations with their minimum costs (`min_cost_ils`, and `min_cost_quiet_ils` with quiet hotels), dates, active travelers, `relaxes`, group and personal caps, `max_steps`, the `"שקט"` wish, code-computed fixed costs, `transport.json`, `hotels.json` and the destination rules without passport rules. Chooses the destination when several are feasible. Does NOT see activities, passports or diet.
+- **`itinerary` (Schedule Proposal, LLM):** Sees the chosen destination, activity windows per traveler, active travelers, `relaxes`, remaining money (group and capped travelers), the destination's activities, day and hour rules, wishes, diet and `max_steps`. Does NOT see hotel or transport prices, passports, other destinations, or whether a hotel is quiet.
+- **`compliance` (Audit, code only):** Reads the full draft, scenario and data. Returns a `ComplianceReport` and never changes the draft. Sole veto owner.
+- **`travel_agent` (code):** Sees everything. Its LLM sees only the blockers and the validated alternatives.
+- On revision an agent also gets its own previous proposal, the findings addressed to it and the cumulative rejection log.
 
 ### 4.2 Ordered Veto Resolution & Oscillation Prevention
 1. **Merge Findings per Round:** All code checks run on the same draft so every issue surfaces together. Levels and best-draft rules are defined in SPEC §6.
@@ -124,7 +121,9 @@ sequenceDiagram
   3. `["passport"]` (if any destination was blocked solely by passport),
   4. `["everyone_travels"]` (excluding only travelers whose passport/personal cap blocked a valid destination).
 - `everyone_travels` excludes one traveler at a time from those reported (`PASSPORT` or `BUDGET_PERSONAL`), never all of them at once: `BUDGET_PERSONAL` can name every capped traveler when each fits alone but not together.
-- Each selected candidate runs an isolated internal planning pass (max 2 internal attempts, isolated from the main `TraceRecorder` so the main trace never violates `round <= 3`).
+- Each selected candidate runs through `budget`, `itinerary` and `compliance` with at most 2 attempts, used for hard vetoes and quality notes alike. A second attempt that ends worse returns to the better draft; open quality notes become `WARNING` with tradeoffs.
+- Every message is logged in the main trace. The summary starts with the alternative and what it relaxes, for example "חלופה 1, משחררת תקציב". `round` counts the revision rounds of that alternative and restarts at 1, so it never exceeds 2.
+- When `budget` is relaxed, the `budget` agent receives the destination's minimum cost, overall and with a quiet hotel for travelers who asked for one. Code passes the alternative's cost, the excess over the budget and that minimum to the narrative LLM, then checks that all three numbers appear in `question_for_human` and appends the missing ones in a fixed sentence. There is no hard cap.
 - Only alternatives that pass `HardOutputGuard` (with their exact `relaxes` set) are retained. At least 2 valid alternatives passing `HardOutputGuard` are required; if < 2 survive, raise `ERR_ALTERNATIVES_INSUFFICIENT`.
 
 ## 5. Data Model & Storage Strategy
@@ -135,17 +134,17 @@ sequenceDiagram
 
 ## 6. Architecture Decision Records (ADRs)
 - **ADR-001 (Direct Python + Pydantic + `google-genai`):** Chosen over LangGraph/CrewAI to guarantee full control over `trace` formatting, deterministic state transitions, and fast offline Pytest execution.
-- **ADR-002 (4-Agent Topology):** Combined logistics + budget into `budget` (with distinct Mode A/Mode B contracts) instead of 5 agents, reducing ping-pong across the 3-round cap since each city has only 3 hotels.
+- **ADR-002 (4-Agent Topology):** Combined logistics + budget into `budget`, which only proposes; `compliance` is the sole veto owner, money included. 4 agents instead of 5, reducing ping-pong across the 3-round cap since each city has only 3 hotels.
 - **ADR-003 (Hybrid Deterministic Harness):** Re-implemented exact validation and costing logic cleanly inside `src/tools/` without importing `validate.py` in production `src/`.
 - **ADR-004 (Unified Default Model `gemini-3.8-flash`):** Single consistent model across Stages 1–4 for clean comparison and stable JSON schemas, with `MODEL_<ROLE>` env hooks for optional future routing.
 - **ADR-005 (Split-Hotel Aware Pre-flight Gate):** Pre-flight computes minimum lodging cost permitting hotel splits between `max_steps`-constrained and unconstrained travelers, preventing false-infeasible pruning.
 
 ## 7. Risks, SPOFs, Versioning & Operational Readiness
 - **SPOF — Single LLM Provider (`google-genai`):** Mitigated via configurable `INTER_SCENARIO_SLEEP_SEC`, single-scenario CLI targeting (`--scenarios s4`), exponential backoff, and hard `MAX_LOGICAL_CALLS = 15`, plus cache and resume (SPEC §7).
-- **Risk — Tight Personal Budget (`s2`):** Mitigated via explicit prompt guidance in `budget_propose.txt` + deterministic visibility of `remaining_per_traveler` after logistics selection.
+- **Risk — Tight Personal Budget (`s2`):** Mitigated via explicit prompt guidance in `budget_propose.txt` to leave activity money for travelers with a personal cap, deterministic visibility of `remaining_per_traveler` after logistics selection, and a `WARNING` when a middle day stays empty for lack of money.
 - **Risk — Prompt Drift Between Code & Submission Docs:** Single source of truth in `yourProjectCode/prompts/*.txt`, synchronized directly into `stage1..stage4/*.md` before submission.
 - **Risk — Daily Quota:** 20 requests per day observed on the free tier, below even one scenario at its worst case (23). Run scenario by scenario or switch model or plan (SPEC §7).
 - **Risk — False `infeasible`:** Pre-flight may find a destination feasible while no draft passes in 3 rounds. The escalation must then say that planning did not converge, not that no plan exists.
 
 ## 8. travel_agent: Code Orchestration, One LLM Prompt
-Sequencing, vetoes and gating are deterministic Python, and `travel-agent.md` says so. The `travel_agent` has one focused LLM prompt: word `question_for_human` to the organizer, explain the violated constraints, and summarize the tradeoffs in plain Hebrew (`TravelAgentNarrative`). That prompt is the full prompt recorded in `travel-agent.md`. If the call fails, code templates produce the same fields. The organizer is the traveler whose `notes` mark them as organizing the trip; otherwise a generic form is used.
+Sequencing, vetoes and gating are deterministic Python, and `travel-agent.md` says so. The `travel_agent` has one focused LLM prompt: word `question_for_human` to the organizer and explain the violated constraints in plain Hebrew (`TravelAgentNarrative`). It runs only when the result is infeasible; a feasible plan makes no `travel_agent` LLM call. That prompt is the full prompt recorded in `travel-agent.md`. If the call fails, code templates produce the same fields. The organizer is the traveler whose `notes` mark them as organizing the trip; otherwise a generic form is used.
