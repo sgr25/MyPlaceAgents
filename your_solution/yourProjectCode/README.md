@@ -1,11 +1,48 @@
 # קוד הפרויקט
 
-## איך מריצים (משורש הריפו)
-1. `pip install -e "your_solution/yourProjectCode[dev]"`
-2. בדיקת ציטוטי היומן: `python your_solution/yourProjectCode/verify_quotes.py`
-3. בדיקות: `cd your_solution/yourProjectCode` ואז `python -m pytest`
-4. שלב 1, משורש הריפו (דורש `GEMINI_API_KEY` ב-`.env` שבתיקיית הקוד): `python your_solution/yourProjectCode/stage1_baseline.py`. כל שש הריצות כבר קיימות ב-`runs/`, ולכן הסקריפט לא יקרא שוב למודל עבורן.
+**סטטוס:** שלבים 1 עד 3 הושלמו. בשלב 4 ייבנו התזמור והפקודה `run`, שמריצה תרחיש שלם.
 
-5. סוכן אחד לבד, מתוך `your_solution/yourProjectCode`: `python -m src.cli agent --name compliance --input ../stage3-agents/compliance/test_input.json --output ../stage3-agents/compliance/test_output.json`. הסוכנים `budget` ו-`itinerary` קוראים למודל ודורשים `GEMINI_API_KEY`.
+## איך מריצים
 
-הפקודה `run`, שמריצה תרחיש שלם, תתווסף בהמשך.
+דרוש Python 3.11 ומעלה. ההוראות נבדקו בסביבה ריקה ב-Windows עם Python 3.12.
+
+1. **התקנה**, משורש הריפו (מומלץ בתוך סביבה וירטואלית):
+   ```bash
+   pip install -e "your_solution/yourProjectCode[dev]"
+   cd your_solution/yourProjectCode
+   ```
+   שאר הפקודות רצות מתוך `your_solution/yourProjectCode`.
+2. **בדיקות**, בלי מפתח ובלי קריאות למודל:
+   ```bash
+   python -m pytest
+   ```
+3. **סוכן התאימות**, קוד בלבד, גם הוא בלי מפתח:
+   ```bash
+   python -m src.cli agent --name compliance --input ../stage3-agents/compliance/test_input.json --output .runs/compliance.json
+   ```
+4. **מפתח לסוכנים שקוראים למודל:** מעתיקים את `.env.example` ל-`.env` וממלאים את `GEMINI_API_KEY`. שאר השדות יכולים להישאר ריקים. `.env` לא נכנס ל-git.
+   ```bash
+   cp .env.example .env
+   ```
+5. **`budget` או `itinerary`:** קריאה אחת למודל, ועד 3 בקשות אם יש שגיאה זמנית. קריאה יכולה לארוך כמה דקות.
+   ```bash
+   python -m src.cli agent --name budget --input ../stage3-agents/budget/test_input.json --output .runs/budget.json
+   ```
+
+הפלט נכתב ל-`.runs/`, שלא נכנסת ל-git, כדי לא לדרוס את הקבצים שהוגשו.
+
+## שלב 1
+
+- בדיקת הציטוטים ביומן הכשלים: `python verify_quotes.py`
+- הסוכן היחיד: `python stage1_baseline.py` (דורש מפתח). שש ההרצות כבר שמורות, ולכן הסקריפט לא יקרא שוב למודל עבורן.
+
+## מה יש איפה
+
+| תיקייה | תוכן |
+|---|---|
+| `src/agents/` | שלושת הסוכנים |
+| `src/tools/` | חישוב עלות, כללים, איכות ובניית הקלט לסוכנים |
+| `src/orchestrator/` | חלקי התזמור שכבר קיימים: בחירת הטיוטה הטובה, חלופות, בדיקה אחרונה וניסוח |
+| `prompts/` | הפרומפטים |
+| `specs/` | המפרט, התכנון והמשימות |
+| `docs/` | ההכרעות והדיונים |
