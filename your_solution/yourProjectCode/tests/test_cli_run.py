@@ -226,6 +226,7 @@ def test_std_59_failed_narrative_writes_the_output_and_stops_the_rest(
         Model(*_s4(scenarios["s4"]), failure), "--scenarios", "s4", "--force", "--no-cache"
     )
     assert code == 0 and "not run" not in out
+    assert "narrative: template (ERR_" in out  # also when nothing is left to stop
 
 
 def test_a_rejected_narrative_answer_does_not_stop_the_rest(run, scenarios, tmp_path) -> None:
