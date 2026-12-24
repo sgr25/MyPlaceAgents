@@ -89,8 +89,7 @@ class LogisticsProposal(StrictModel):
     traveler_ids: list[str]
     transport: list[TransportBooking]
     lodging: list[LodgingBooking]
-    lodging_tradeoffs: list[TradeoffItem] = Field(default_factory=list)
-    summary_he: str
+    summary_he: str  # why this destination, transport and hotels; becomes the summary of the propose event
 
 class ItineraryProposal(StrictModel):
     days: list[DaySchedule]
@@ -109,6 +108,7 @@ class ViolationDetail(StrictModel):
     target_agent: Literal["budget", "itinerary"]
     message_he: str
     offending_ids: list[str] = Field(default_factory=list)
+    dates: list[str] = Field(default_factory=list)  # every ISO date the finding is about
 
 class TravelAgentNarrative(StrictModel):
     violated_constraints: list[str] = Field(default_factory=list)  # non-empty when infeasible
@@ -208,6 +208,112 @@ class ComplianceReport(StrictModel):
     quality_notes: list[ViolationDetail] = Field(default_factory=list)  # QUALITY_REVISE
     soft_warnings: list[ViolationDetail] = Field(default_factory=list)
     traveler_windows: dict[str, TimeWindow] = Field(default_factory=dict)
+
+# Agent inputs: exactly what an agent sees, and exactly what test_input.json holds.
+class FindingLine(StrictModel):
+    severity: Literal["HARD_VETO", "QUALITY_REVISE"]
+    code: str
+    dates: list[str]
+    ids: list[str]           # sorted, without the traveler
+    traveler_ids: list[str]
+    message_he: str
+
+class Revision(StrictModel):
+    round: int = Field(ge=2, le=3)
+    findings: list[FindingLine]       # HARD_VETO first
+    earlier_rounds: list[FindingLine] = Field(default_factory=list)
+
+class LineOption(StrictModel):
+    transport_id: str
+    direction: Literal["outbound", "return"]
+    mode: str
+    date: str
+    price_pp_ils: int
+    first_start: Optional[str] = None  # outbound: earliest activity start on the first day
+    last_end: Optional[str] = None     # return: latest activity end on the last day
+
+class HotelOption(StrictModel):
+    hotel_id: str
+    name: str
+    stars: int
+    quiet: bool
+    notes: str
+    stay_price_ils: dict[RoomType, int]  # per room, all nights
+    eligible_traveler_ids: list[str]
+
+class DestinationOption(StrictModel):
+    destination: CityCode
+    min_cost_ils: int
+    min_cost_quiet_ils: Optional[int] = None
+    fixed_cost_pp_ils: int             # documents and local transport
+    transport: list[LineOption]
+    hotels: list[HotelOption]
+    middle_days_min_ils: dict[str, Optional[int]]  # capped travelers only; None if impossible
+
+class BudgetTraveler(StrictModel):
+    id: str
+    name: str
+    max_steps: Optional[int] = None
+    personal_budget_ils: Optional[int] = None
+    wants_quiet: bool
+
+class BudgetInput(StrictModel):
+    start_date: str
+    end_date: str
+    group_budget_ils: int
+    relaxes: list[RelaxKey] = Field(default_factory=list)
+    travelers: list[BudgetTraveler]
+    destinations: list[DestinationOption]
+    previous: Optional[LogisticsProposal] = None
+    revision: Optional[Revision] = None
+
+class ItineraryTraveler(StrictModel):
+    id: str
+    name: str
+    wishes: list[str]
+    dietary: Optional[str] = None
+    max_steps: Optional[int] = None
+    remaining_ils: Optional[int] = None  # None: no personal cap
+    first_start: str
+    last_end: str
+
+class ActivityOption(StrictModel):
+    activity_id: str
+    name: str
+    category: str
+    price_pp_ils: int
+    duration_min: int
+    eligible_traveler_ids: list[str]   # steps and diet
+
+class OpenSlot(StrictModel):
+    activity_id: str
+    open: str
+    close: str
+
+class DayOptions(StrictModel):
+    date: str
+    open_activities: list[OpenSlot]
+
+class Bottleneck(StrictModel):
+    date: str
+    traveler_id: str
+    activity_ids: list[str] = Field(max_length=1)
+
+class ItineraryInput(StrictModel):
+    destination: CityCode
+    relaxes: list[RelaxKey] = Field(default_factory=list)
+    remaining_group_ils: int
+    travelers: list[ItineraryTraveler]
+    activities: list[ActivityOption]
+    days: list[DayOptions]
+    bottlenecks: list[Bottleneck]
+    previous: Optional[ItineraryProposal] = None
+    revision: Optional[Revision] = None
+
+class ComplianceInput(StrictModel):
+    scenario: Scenario
+    draft: PlanDraft
+    relaxes: list[RelaxKey] = Field(default_factory=list)
 ```
 
 `WorldRepository` is the read-only in-memory index defined in `design.md` §5; it is not a Pydantic output schema.
@@ -231,6 +337,12 @@ class ComplianceReport(StrictModel):
 - **GROUNDING mapping:** Unknown catalog IDs and cross-city IDs (activity, hotel, or transport belonging to another destination) MUST be reported as hard `GROUNDING`.
 - **FR-08 extras required in unit tests:** `destinations_allowed`, lodging `check_out > check_in`, missing room type on the booked hotel, city mismatch, unknown traveler IDs, and activity/lodging dates outside the trip.
 
+### 3.4 Shared rules and agent inputs
+- **`src/tools/eligibility.py`:** one function each for effective hours, steps and vegetarian food. `compliance_check.py`, `quality_check.py` and the input builders all use them; no copy of these rules elsewhere.
+- **`src/tools/agent_inputs.py`:** `build_budget_input`, `build_itinerary_input` and `group_findings`. Deterministic, no LLM.
+- **Bottleneck:** a (middle day, traveler) with at most one activity that is open, within steps and diet, and not nightlife for a traveler who wishes `"שקט"`.
+- **`middle_days_min_ils`:** the lowest total price of one suitable activity per middle day, all different.
+
 ## 4. CLI Contract & Error Codes
 
 | Command | Arguments | Exit Codes |
@@ -238,8 +350,10 @@ class ComplianceReport(StrictModel):
 | `python -m src.cli agent` | `--name <budget\|itinerary\|compliance>` `--input <file>` `--output <file>` | `0`: valid output, `1`: schema failure, `2`: config/API error |
 | `python -m src.cli run` | `--scenarios s1 s2 s3 s4` `--out ../outputs` `--sleep 1.0` `--force` (redo finished scenarios) `--no-cache` | `0`: all passed `HardOutputGuard`, `1`: validation/alt failure, `2`: config/API/circuit-breaker error |
 
+`agent` reads `--input` as the agent's input model and never rebuilds it from a scenario. It writes only the schema output to `--output`, and prints the model, thinking level, date and call count for copying into `agent.md`.
+
 ### Error Codes (`src/errors.py`)
-- `ERR_CONFIG_MISSING_KEY`, `ERR_WORLD_SCHEMA_INVALID`, `ERR_LLM_API_TRANSIENT`, `ERR_LLM_API_FATAL`, `ERR_LLM_SCHEMA_VIOLATION`, `ERR_CIRCUIT_BREAKER_TRIPPED`, `ERR_ALTERNATIVES_INSUFFICIENT`, `ERR_RETRY_LIMIT`, `ERR_DAILY_QUOTA`.
+- `ERR_CONFIG_MISSING_KEY`, `ERR_WORLD_SCHEMA_INVALID`, `ERR_LLM_API_TRANSIENT`, `ERR_LLM_API_FATAL`, `ERR_LLM_SCHEMA_VIOLATION`, `ERR_CIRCUIT_BREAKER_TRIPPED`, `ERR_ALTERNATIVES_INSUFFICIENT`, `ERR_RETRY_LIMIT`, `ERR_DAILY_QUOTA`, `ERR_LLM_OUTPUT_TRUNCATED`.
 
 ## 5. Software Test Design (STD) Matrix
 
@@ -270,7 +384,7 @@ class ComplianceReport(StrictModel):
 | **STD-23** | Unit (quality) | Middle day empty while a suitable activity exists | `QUALITY_REVISE`; `WARNING` when only money rules out every activity; arrival and departure days never. |
 | **STD-24** | Unit (quality) | Repeat across days with and without an alternative | `QUALITY_REVISE` / nothing. |
 | **STD-25** | Unit (quality) | `"שקט"` traveler at nightlife, with and without a matching tradeoff | `QUALITY_REVISE` in both cases. |
-| **STD-26** | Integration (Mock LLM) | Quality note still open in Round 3 | `status="feasible"`, level `WARNING`, reasoned tradeoff, never `infeasible`. |
+| **STD-26** | Integration (Mock LLM) | Quality note still open in Round 3 | `status="feasible"`, level `WARNING`, exactly one code tradeoff per note, never `infeasible`. |
 | **STD-27** | Integration (Mock LLM) | Round 2 hard-valid, Round 3 breaks a hard constraint | Round 2 draft returned, `revise` logged. |
 | **STD-28** | Integration (Mock LLM) | Any draft reviewed by `compliance` | No LLM call is made by `compliance`. |
 | **STD-29** | Unit (`llm_client`) | Transient errors, schema repair, daily quota, cache hit | Logical calls (15) and HTTP retries (8) are counted and logged separately; a daily quota error is not retried; a cache hit counts as neither. |
@@ -287,7 +401,16 @@ class ComplianceReport(StrictModel):
 | **STD-40** | Unit (`preflight`) | `s4` with `relax={"budget"}` | `LON`: `min_cost_ils == 21305`, `min_cost_quiet_ils == 22185`. |
 | **STD-41** | Integration (Mock LLM) | Alternative that relaxes `budget` | `question_for_human` carries the cost, the excess and the minimum, all computed by code, also when the LLM text omits them. |
 | **STD-42** | Integration (Mock LLM) | A call fails 3 times with a transient error | `ERR_LLM_API_TRANSIENT`: the scenario stops with no further call and no output file; a rerun resumes it. If the failing call is the narrative, templates are used instead. |
-| **STD-43** | Integration (Mock LLM) | Feasible plan with a middle day empty for lack of money; draft returned after Round 3 with open notes | First case: the `compliance` `approve` names the empty day. Second case: no `compliance` event after its last `veto`; the final `travel_agent` `approve` names every open `WARNING`. Only the demoted notes have a code tradeoff. |
+| **STD-43** | Integration (Mock LLM) | Feasible plan with a middle day empty for lack of money; draft returned after Round 3 with open notes | First case: the `compliance` `approve` names the empty day. Second case: no `compliance` event after its last `veto`; the final `travel_agent` `approve` names every open `WARNING`. In both cases every open `WARNING` has exactly one code tradeoff. |
+| **STD-44** | Unit (quality) | `s3_run1` with one overlapping activity; the same draft with an unknown id, an unreadable time, or over budget | 5 `OVERLAP` and the same 16 quality notes; hard violations only in the other three. |
+| **STD-45** | Unit (compliance, quality) | Findings about an activity or a day | `dates` holds every relevant date; a repeat names all its days. |
+| **STD-46** | Unit (`agent_inputs`) | The 21 findings of STD-44 | Grouped lines, `HARD_VETO` first, one line for the 5 `OVERLAP`, no finding lost. |
+| **STD-47** | Unit (`agent_inputs`) | Every activity, weekday and traveler of `s1`-`s4` | Listed as open and eligible exactly when `compliance` accepts it; Saturday of `s2` is a bottleneck for the `"שקט"` traveler. |
+| **STD-48** | Unit (`agent_inputs`) | `s2`, capped traveler, `ETH` | `middle_days_min_ils == 230`. |
+| **STD-49** | Contract (`agent_inputs`) | Inputs of `budget` and `itinerary` for `s1`-`s4` | None of the hidden fields of `design.md` §4.1, and no `notes` or `story` text of the scenario. |
+| **STD-50** | Unit (best draft) | Open findings with a matching, a vague and no model tradeoff; a wish the destination cannot satisfy | One code tradeoff per finding; the matching model tradeoff is replaced. |
+| **STD-51** | Unit (`llm_client`) | Answer cut off by the token limit; thinking level per role | `ERR_LLM_OUTPUT_TRUNCATED` after one call; each role sends its own level and the `response_schema`. |
+| **STD-52** | Hygiene (Stage 3 files) | `agent.md`, `prompts/`, `test_input.json` | Prompt text between fixed markers equals the prompt file, line endings normalised; the input equals what code builds, except the declared overlap of `compliance`. |
 
 ## 6. Check Levels (single source of truth)
 
@@ -297,7 +420,7 @@ The reviewer's only name is `compliance` (agent, trace and documents). `HardOutp
 | :--- | :--- | :--- |
 | `HARD_VETO` | Blocks. Can lead to `infeasible`. | Stricter than `validate.py` on model junk: empty or repeated `traveler_ids`, empty room, activity with no participants, excluded traveler left in a booking. Every `validate.py` rule: grounding and missing or invalid ids, destination, `abroad_only`, everyone travels, passport, documents, transport, beds and rooms, group and personal budget, steps, days and hours (including Shabbat), `duration_min`, arrival and departure timing, overlap, vegetarian food. |
 | `QUALITY_REVISE` | Back to the agent while a round is left. Never causes `infeasible`. | `DUPLICATE_SAME_DAY`, `EMPTY_DAY`, `REPEAT_ACTIVITY`, `QUIET_NIGHTLIFE`, `SOFT_WISH`. |
-| `WARNING` | Does not block. | A quality note still open in Round 3 (with a tradeoff), a wish the catalog cannot satisfy, soft remarks. |
+| `WARNING` | Does not block. | A quality note still open in Round 3, a wish the catalog cannot satisfy, a middle day empty for lack of money. Each gets a code tradeoff in the returned plan. |
 
 **Suitable alternative** (for one traveler and slot): an activity of the chosen destination that the traveler does not already have in the trip, open that day, within `max_steps` and diet, long enough inside opening hours and the arrival/departure window, not overlapping the traveler's other items, and affordable within both the group and personal budget after the swap. For food the alternative is another food activity that suits the diet of everyone sharing that meal, so the rule never splits the table; if none exists there is no note. Otherwise the alternative is a non-food activity. Nightlife is never an alternative for a traveler who wishes `"שקט"`.
 
@@ -308,7 +431,11 @@ The reviewer's only name is `compliance` (agent, trace and documents). `HardOutp
 - `SOFT_WISH`: `"טבע"`, `"חיי לילה"` or `"שקט"` (hotel) unmet. It is a `WARNING` only when code proves, from lower bounds, that the chosen destination cannot meet it under the hard rules (no quiet accessible hotel, or no activity of the category that is open, accessible, inside the travel window of any transport and affordable). Otherwise, a forgotten wish included, it is `QUALITY_REVISE`.
 - **Known limit:** `compliance` is code only. It does not check whether free text (`tradeoffs`, summaries) is true. `roles.md` and `rules.md` say so.
 
-**Round 3:** open quality notes become `WARNING`. The same happens when the attempts of an alternative run out. For these demoted notes only, `travel_agent` code adds a tradeoff (`traveler_id`, the id in the text, what was left unresolved and why) where no model tradeoff covers it. Any other `WARNING` gets no tradeoff.
+**Quality next to a hard violation:** quality checks run on the same draft as the hard checks. They are skipped only when the draft has a `GROUNDING` violation, a date or time that cannot be parsed, or a budget violation, because the notes would then crash or mislead.
+
+**Revision brief:** findings with the same severity, code, sorted dates and sorted non-traveler ids become one line with the list of travelers. `HARD_VETO` lines come first. The rejection log sent with it holds earlier rounds only.
+
+**Round 3:** open quality notes become `WARNING`. The same happens when the attempts of an alternative run out. `travel_agent` code owns the tradeoffs of open findings: each finding still open in the returned plan, a demoted note or any other `WARNING` (such as a wish the destination cannot satisfy), gets exactly one code tradeoff (`traveler_id`, the id in the text, what was left unresolved and why). A model tradeoff that names the same traveler and id is replaced by it. `itinerary` writes `tradeoffs` only about its own voluntary choices; `budget` writes none.
 
 **Open warnings are never silent:** the `summary` of a `compliance` `approve` lists every open `WARNING`, for example a middle day left empty for lack of money. When the returned draft was not approved by `compliance` (notes demoted after the last round, or a return to an earlier draft), `compliance` does not review it again and its last `veto` stands. Instead, the `summary` of the final `travel_agent` `approve` lists every open `WARNING` of that draft, demoted notes included, in addition to their tradeoffs. For an alternative, the final `escalate` lists them.
 
@@ -331,4 +458,5 @@ The reviewer's only name is `compliance` (agent, trace and documents). `HardOutp
 - **Schema repair:** the second prompt carries the validation error.
 - **Cache (development):** key = SHA-256 of model, full prompt (which carries the input), temperature, response schema and thinking level. Only schema-valid responses are stored, under `.runs/cache/`. `--no-cache` bypasses it.
 - **Model change:** `GEMINI_MODEL` switches to a paid or other model; one final run uses one model for all four scenarios.
-- **Config:** `LLM_TIMEOUT_SEC` (default 180), `LLM_THINKING_LEVEL` (default `low`).
+- **Config:** `LLM_TIMEOUT_SEC` (default 180), `LLM_THINKING_LEVEL` (empty by default; when set it overrides every role). Defaults per role: `medium` for `itinerary`, `low` for `budget` and the narrative, to be confirmed by the smoke calls.
+- **Structured output:** every call sends a `response_schema`, and Pydantic still validates the answer. No `max_output_tokens` is set. An answer cut off by the token limit (`finish_reason` `MAX_TOKENS`) raises `ERR_LLM_OUTPUT_TRUNCATED`: no schema repair and no retry.
