@@ -31,7 +31,7 @@ Execute tasks strictly in order. For every logic module, follow **Red -> Green -
 - [x] **T4.0 — Record Every HTTP Request (before T4.1):** one `itinerary` request was closed after about 300 seconds in T3.3. [RED] the request record in STD-51 and STD-55 -> [GREEN] `llm_client.py`, `cli.py` (SPEC §4, §7). In memory only; no change to timeout, retries or thinking levels. How to bound the call (longer timeout, streaming or less thinking) is chosen from a live measurement and blocks T4.3, not T4.1, because no option has to change what the orchestrator calls (`docs/stage3-debate/decisions.md` §5).
 - [x] **T4.1 — Trace Recorder, Alternatives & Orchestrator (`src/orchestrator/{trace.py,alternatives.py,travel_agent.py}`):** The spec follows `docs/stage4-debate/decisions.md`; its wording is approved before RED. [RED] `tests/test_orchestrator_mock.py` (STD-15..18, 26..28, 30, 31, 41..43, 56..58, 60) and the existing tests that pass `days=[]` as a valid alternative or expect a non-convergence narrative -> [GREEN] implement full State Machine + `HardOutputGuard`, with changes in `guard.py`, `best_draft.py`, `runs.py`, `narrative.py`, `agent_inputs.py` and `cache.py`. Every mock trace is also checked against `check_trace` of `validate.py`, in tests only.
 - [x] **T4.2 — CLI Full Run & Summary Printer (`src/cli.py`):** `run` with the exit codes and summary of SPEC §4 (STD-59).
-- [ ] **T4.3 — Live E2E Execution & Self-Validation:** Real runs, no isolated experiments, because their answers would be thrown away. No live call before 10:00 Israel time, when the daily quota resets (midnight Pacific).
+- [x] **T4.3 — Live E2E Execution & Self-Validation:** Real runs, no isolated experiments, because their answers would be thrown away. No live call before 10:00 Israel time, when the daily quota resets (midnight Pacific).
   1. **Capped runs, separate approval:** `s2`, then `s4`, with `itinerary` at `low`. At most 6 HTTP requests each (`max_logical_calls=5`, `max_http_retries=1`). Output under `.runs/`, answers in the regular `.runs/cache/`. Then `s1` and `s3`.
   2. **`low` passes** only if the scenario converges, `validate.py` accepts it, the human reading below finds nothing, and a fresh review of the final plan (of every alternative in `s4`) has no `SOFT_WISH`, `EMPTY_DAY`, `QUIET_NIGHTLIFE` or `DUPLICATE_SAME_DAY` note and at most one activity id with `REPEAT_ACTIVITY`. Only `QUALITY_REVISE` counts; a `WARNING` that code proved unavoidable does not.
   3. **If `low` fails:** `medium` for `itinerary` only (`LLM_THINKING_LEVEL` stays empty, because it overrides every role) with `LLM_TIMEOUT_SEC=600`. The switch is one-way, never a choice of the nicer result. Streaming only if that is also cut near 300 seconds.
@@ -39,6 +39,20 @@ Execute tasks strictly in order. For every logic module, follow **Red -> Green -
   5. **Human reading, closed list:** a false statement of fact in the text, or in `s4` a question that does not match the alternatives. Nothing else rejects a plan that passes `validate.py`. At most one more run per scenario, and the switch from `low` to `medium` is that run. Every run and its reason is listed in `travel-agent.md`.
   6. Prompts are locked from the evening of 2026-12-26.
   7. Done when all 8 files exist and `python3 instructions_and_data/selfValidationTool/validate.py` exits `0`.
+  - **Done 2026-12-26.** `cli run` wrote the 8 files from the 13 saved answers with the network blocked and exit code `0`; `validate.py` exits `0`. `check_trace` has 0 failures, and one warning in `s1` and in `s3`: no `veto`, because both passed in round 1.
+  - **Runs:** one logical run per scenario. No saved answer was asked for again; a run that the server cut was continued from the cache. `low` was kept throughout.
+
+    | Scenario | Activations | Requests (answered) | Caps, calls + retries | Timeout | Continued because of |
+    |---|---|---|---|---|---|
+    | `s2` | 3 | 3 (1), 2 (0), 5 (2) | 5+1, 5+1, 3+3 | 300 | `503`, `503` |
+    | `s4` | 3 | 6 (2), 5 (1), 5 (3) | 5+3, 4+4, 4+4 | 300, 300, 600 | `503`, daily quota |
+    | `s3` | 1 | 3 (2) | 4+3 | 600 | - |
+    | `s1` | 1 | 2 (2) | 4+3 | 600 | - |
+
+  - **Approved departures from the plan above:**
+    - Caps up to 8 requests per activation instead of 6, and more than one activation, because 17 of the 31 requests got `503` or timed out and one got `429`.
+    - 600 seconds together with `low` (step 3 tied it to `medium`), after one request was cut at 300. No later request took more than 178 seconds, so it is not shown that 600 helped.
+    - Human reading (step 5): "afternoon" for a 19:30 flight in the `budget` reason of `s2` (trace step 2), and budget claims in drafts that were vetoed (`s2` step 3, `s4` step 3), stay in the traces. So do two wordings about the traveler with the step limit in `s4`: "full accessibility" for a hotel with 6 steps and no elevator (step 8), and "walking limits" instead of steps (step 9). The invented medical reason in `s4` was fixed by code (`fd50209`), not by the `medium` run of step 3, because `medium` would get the same input without step counts.
 - [ ] **T4.4 — Populate Stage 4 Documentation:** Fill `your_solution/stage4-travel-agent/{travel-agent.md,flow.md,rules.md}`. `travel-agent.md` states that orchestration is code and quotes the one `travel_agent` LLM prompt. `rules.md` states the closing rule for quality notes. Also bring `stage2-team-design/` in line with SPEC §6: `team-diagram.md` still says the schedule is rebuilt after every logistics change, and `roles.md` that `compliance` sees only the complete draft.
 
 ## Milestone 5: Hardening, Documentation & Submission Gate

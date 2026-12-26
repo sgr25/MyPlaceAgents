@@ -109,7 +109,7 @@ def test_summary_of_a_feasible_scenario(run, scenarios) -> None:
     for expected in (
         "status: feasible", "destination: ETH", "rounds: 2", "14,015 of 38,000",
         "ran 2,665 of 8,000", "logical calls: 3", "answers from the cache: 0", "exit code: 0",
-        "budget model-x (low)", "itinerary model-x (medium)",
+        "budget model-x (low)", "itinerary model-x (low)",
     ):
         assert expected in out, expected
     lines = [line for line in out.splitlines() if line.startswith("- request ")]

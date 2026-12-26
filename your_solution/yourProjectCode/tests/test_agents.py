@@ -107,7 +107,7 @@ def test_std_54_itinerary_makes_one_call_with_its_own_settings(world, scenarios)
     assert itinerary_agent.propose(llm.client, seen) == answer
     [call] = llm.calls
     assert call["prompt"] == render_prompt("itinerary_propose", seen)
-    assert (call["model"], call["thinking_level"]) == ("model-i", "medium")
+    assert (call["model"], call["thinking_level"]) == ("model-i", "low")
     assert call["response_schema"] is ItineraryProposal
 
 

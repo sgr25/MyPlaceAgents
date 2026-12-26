@@ -90,8 +90,7 @@ def test_std_55_llm_agent_reads_the_file_and_writes_only_the_schema(
     assert answer.summary_he in text  # Hebrew, not \u escapes
     assert [p.name for p in tmp_path.iterdir() if p.suffix == ".tmp"] == []
     summary = capsys.readouterr().out
-    thinking = {"budget": "low", "itinerary": "medium"}[name]
-    for expected in (name, "model-x", thinking, "logical calls: 1"):
+    for expected in (name, "model-x", "low", "logical calls: 1"):
         assert expected in summary
 
 

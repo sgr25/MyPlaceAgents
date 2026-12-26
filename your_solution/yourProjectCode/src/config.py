@@ -16,8 +16,7 @@ ROLE_ENV = {
     "budget": "MODEL_BUDGET",
     "itinerary": "MODEL_ITINERARY",
 }
-DEFAULT_THINKING = "low"
-ROLE_THINKING = {"itinerary": "medium"}
+DEFAULT_THINKING = "low"  # part of the cache key (SPEC §7)
 
 
 @dataclass(frozen=True)
@@ -37,7 +36,8 @@ class AppConfig:
         return self.role_models.get(role) or self.gemini_model
 
     def thinking_for(self, role: str) -> str:
-        return self.thinking_level or ROLE_THINKING.get(role, DEFAULT_THINKING)
+        """Every role has the same level today."""
+        return self.thinking_level or DEFAULT_THINKING
 
 
 def load_config(

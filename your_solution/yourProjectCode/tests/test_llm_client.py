@@ -216,10 +216,10 @@ def test_thinking_level_is_sent_and_is_part_of_the_cache_key(tmp_path, monkeypat
     assert sent == ["LOW", "HIGH"]
 
 
-def test_std_51_thinking_level_per_role_and_env_override(monkeypatch) -> None:
+def test_std_51_every_role_thinks_low_unless_env_overrides(monkeypatch) -> None:
     roles = ("itinerary", "budget", "travel_agent")
     monkeypatch.delenv("LLM_THINKING_LEVEL", raising=False)
-    assert [load_config(env_file=None).thinking_for(r) for r in roles] == ["medium", "low", "low"]
+    assert [load_config(env_file=None).thinking_for(r) for r in roles] == ["low"] * 3
     monkeypatch.setenv("LLM_THINKING_LEVEL", "high")
     assert [load_config(env_file=None).thinking_for(r) for r in roles] == ["high"] * 3
 
@@ -259,7 +259,7 @@ def test_std_51_each_role_sends_its_model_level_and_schema(monkeypatch) -> None:
 
     assert [s["model"] for s in sent] == ["b", "m"]
     configs = [s["config"] for s in sent]
-    assert [c.thinking_config.thinking_level.value for c in configs] == ["LOW", "MEDIUM"]
+    assert [c.thinking_config.thinking_level.value for c in configs] == ["LOW", "LOW"]
     assert all(c.response_json_schema == api_schema(SampleOut) for c in configs)
     assert all(c.response_schema is None for c in configs)  # the API allows only one of them
     assert all(c.max_output_tokens is None for c in configs)
@@ -376,7 +376,7 @@ def test_std_51_every_answer_leaves_a_call_record(monkeypatch, tmp_path) -> None
     first, truncated = client.call_records
     assert (first.model, first.thinking_level, first.finish_reason) == ("b", "low", "STOP")
     assert (first.input_tokens, first.thinking_tokens, first.output_tokens) == (11, 7, 5)
-    assert (truncated.model, truncated.thinking_level) == ("m", "medium")
+    assert (truncated.model, truncated.thinking_level) == ("m", "low")
     assert (truncated.finish_reason, truncated.output_tokens) == ("MAX_TOKENS", 5)
 
     client.new_scenario()
