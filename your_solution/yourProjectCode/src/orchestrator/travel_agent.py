@@ -51,6 +51,7 @@ from src.orchestrator.trace import (
     describe_veto,
     describe_warnings,
 )
+from src.orchestrator.tradeoffs import limit_tradeoffs, model_tradeoffs
 from src.tools.agent_inputs import (
     build_budget_input,
     build_itinerary_input,
@@ -270,9 +271,15 @@ class _Planning:
             self._log("travel_agent", "revise", text, round)
 
         report = self._review(best.draft)
+        own = model_tradeoffs(self.world, self.scenario, best.draft)
         final, warnings = demote_to_warnings(
-            best.draft, report.quality_notes, report.soft_warnings
+            best.draft.model_copy(update={"tradeoffs": own}),
+            report.quality_notes,
+            report.soft_warnings,
         )
+        # Last, so that a finding about an activity named in them does not replace them.
+        limits = limit_tradeoffs(self.world, self.scenario, final)
+        final = final.model_copy(update={"tradeoffs": [*final.tradeoffs, *limits]})
         kept = KEPT_HE if self.kept and best.round == round else ""
         details = ". ".join(filter(None, ["אין הפרות", kept, describe_warnings(warnings)]))
         if self.label:

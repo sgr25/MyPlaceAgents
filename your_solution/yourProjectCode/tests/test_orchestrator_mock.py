@@ -35,6 +35,7 @@ from tests.helpers import (
     day,
     eth_draft,
     traveler_ids,
+    traveler_with_max_steps,
 )
 from tests.test_llm_client import FakeAPIError
 from tests.test_selection import _oracle
@@ -822,3 +823,92 @@ def test_std_28_two_runs_on_one_client_count_separately(run, scenarios) -> None:
         run(model, scenario, force=True)
         assert model.client.logical_calls == 2
     assert set(model.order) == {"budget", "itinerary"}
+
+
+# --- tradeoffs of hard limits (STD-62) ---
+
+WRONG = "מגבלת כשירות רפואית/צעדים"
+
+
+def _excluded(scenario: Scenario, days: list[dict], activity: str) -> ItineraryProposal:
+    """One more activity, which the traveler with the step limit cannot join."""
+    limited = traveler_with_max_steps(scenario).id
+    others = [i for i in traveler_ids(scenario) if i != limited]
+    days = json.loads(json.dumps(days))
+    days[3]["items"].append(day("", (activity, "13:00", "16:00", others))["items"][0])
+    wrong = {"traveler_id": limited, "issue": "לא מתאים", "decision": "בלי", "reason": WRONG}
+    return schedule(days, tradeoffs=[wrong])
+
+
+@pytest.fixture
+def guarded(monkeypatch) -> list[dict]:
+    """The plans exactly as HardOutputGuard gets them."""
+    seen: list[dict] = []
+    real = travel_agent.check_output
+
+    def spy(world, scenario, plan, trace):
+        seen.append(json.loads(json.dumps(plan)))
+        return real(world, scenario, plan, trace)
+
+    monkeypatch.setattr(travel_agent, "check_output", spy)
+    return seen
+
+
+def test_std_62_code_replaces_the_wrong_reason_before_the_guard(
+    run, scenarios, guarded
+) -> None:
+    scenario = scenarios["s1"]
+    limited = traveler_with_max_steps(scenario).id
+    answers = [
+        _excluded(scenario, days_of(scenario, kind), "A-ETH-03") for kind in ("open_wish", "clean")
+    ]
+    model = Model([eth(scenario)], answers)
+    result = run(model, scenario)
+
+    [item] = result.plan["tradeoffs"]
+    assert item["traveler_id"] == limited
+    assert "A-ETH-03" in item["decision"] and "40 מדרגות" in item["decision"]
+    assert guarded[0]["tradeoffs"] == [item]
+    # The model gets its own words back, so no prompt and no cache key changes.
+    assert model.asked("itinerary")[1]["previous"]["tradeoffs"][0]["reason"] == WRONG
+
+
+def test_std_62_every_alternative_is_normalized(run, scenarios, guarded) -> None:
+    scenario = scenarios["s4"]
+    limited = traveler_with_max_steps(scenario).id
+    london = clean_lon_draft(scenario)
+    answers = [
+        _excluded(scenario, days_of(scenario, "clean"), "A-ETH-03"),
+        _excluded(scenario, [*days_of(scenario, "clean")[:1], *clean_days(scenario, "LON")],
+                  "A-LON-03"),
+    ]
+    answers[1].days[0].items.clear()
+    model = Model([eth(scenario), logistics(london)], answers, [narrative()])
+    result = run(model, scenario)
+
+    first, second = result.plan["alternatives"]
+    [steps] = first["tradeoffs"]
+    assert steps["traveler_id"] == limited and "40 מדרגות" in steps["decision"]
+    steps, split = second["tradeoffs"]
+    assert steps["traveler_id"] == limited and "60 מדרגות" in steps["decision"]
+    assert "traveler_id" not in split and "H-LON-2" in split["decision"]
+    assert WRONG not in json.dumps(result.plan, ensure_ascii=False)
+    assert [a["tradeoffs"] for a in guarded[0]["alternatives"]] == [[first["tradeoffs"][0]],
+                                                                   [steps, split]]
+
+
+def test_std_62_open_finding_and_code_entry_both_stay(run, scenarios) -> None:
+    """The finding is about the activity that the excluded traveler has at the same time."""
+    scenario = scenarios["s1"]
+    limited = traveler_with_max_steps(scenario).id
+    others = [i for i in traveler_ids(scenario) if i != limited]
+    days = days_of(scenario, "clean")
+    days[3]["items"].append(day("", ("A-ETH-03", "13:30", "15:30", others))["items"][0])
+    # The spa of the day before again, although other activities are free.
+    days[3]["items"].append(day("", ("A-ETH-08", "13:30", "15:30", [limited]))["items"][0])
+    result = run(Model([eth(scenario)], [schedule(days)] * 3), scenario)
+
+    mine = [t for t in result.plan["tradeoffs"] if t["traveler_id"] == limited]
+    assert len(mine) == 2
+    assert "A-ETH-08" in mine[0]["issue"]
+    assert "A-ETH-03" in mine[1]["decision"] and "A-ETH-08" in mine[1]["decision"]
