@@ -61,6 +61,8 @@ Execute tasks strictly in order. For every logic module, follow **Red -> Green -
 ## Milestone 5: Hardening, Documentation & Submission Gate
 - [x] **T5.1 — READMEs & Prompt Synchronization:** Write `yourProjectCode/README.md`, replace root `README.md`, verify 1:1 sync between `prompts/*.txt` and `stage1..stage4/*.md`.
   - **Done 2026-12-27.** STD-52 guards the prompts of Stage 3 and STD-63 those of Stage 1 and Stage 4. `design.md` §4.3 now describes the two checks of an alternative as the code does them, which closes that part of "Wording left as is" in T4.4.
-- [ ] **T5.2 — Final Cleanliness & Automated Verification Gate:** Delete temporary files, run `pytest -v` (100% green), run `validate.py` (exit `0`), verify clean `git status`.
+- [x] **T5.2 — Final Cleanliness & Automated Verification Gate:** Delete temporary files, run `pytest -v` (100% green), run `validate.py` (exit `0`), verify clean `git status`.
   - `AGENTS.md` was moved from the repo root to `your_solution/yourProjectCode/AGENTS.md` in M5 (submission rule: everything submitted lives under `your_solution/`, except the root `README.md`). It no longer loads automatically from the root.
-  - Stays open after the local gate passes. Done only after the merge to `main`, the push to `origin`, a check that the repo is public and that the Mermaid diagrams render on GitHub, and the submission form.
+  - **Done 2026-12-27.** The local gate passed: 377 tests with `-W error`, `validate.py` exit `0`, a clean clone, the public scan of the files and the git history, and the move of `AGENTS.md`. `stage4-orchestrator` was merged into `main` with `--ff-only` and pushed to `origin` (`868ca37`).
+  - **Checked by hand on GitHub in a private window, by the project owner:** the repo is public, the three Mermaid diagrams render, the Hebrew anchor and the links work, and `outputs/` holds 9 files.
+  - The repo is closed and ready for the external submission form. The form is a separate step outside the repo and is not recorded here as sent.
