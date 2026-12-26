@@ -59,6 +59,8 @@ Execute tasks strictly in order. For every logic module, follow **Red -> Green -
   - **Wording left as is:** `design.md` §4.3 says that only alternatives that pass `HardOutputGuard` are kept. In the code each alternative first passes the hard rules and the empty-plan gate (`select_alternatives`), and `HardOutputGuard` runs once on the finished output. `stage3-agents/compliance/agent.md` still says "the full draft", which is true of the end-of-round review only.
 
 ## Milestone 5: Hardening, Documentation & Submission Gate
-- [ ] **T5.1 — READMEs & Prompt Synchronization:** Write `yourProjectCode/README.md`, replace root `README.md`, verify 1:1 sync between `prompts/*.txt` and `stage1..stage4/*.md`.
+- [x] **T5.1 — READMEs & Prompt Synchronization:** Write `yourProjectCode/README.md`, replace root `README.md`, verify 1:1 sync between `prompts/*.txt` and `stage1..stage4/*.md`.
+  - **Done 2026-12-27.** STD-52 guards the prompts of Stage 3 and STD-63 those of Stage 1 and Stage 4. `design.md` §4.3 now describes the two checks of an alternative as the code does them, which closes that part of "Wording left as is" in T4.4.
 - [ ] **T5.2 — Final Cleanliness & Automated Verification Gate:** Delete temporary files, run `pytest -v` (100% green), run `validate.py` (exit `0`), verify clean `git status`.
-  - Reminder: before the final submission, move `AGENTS.md` from the repo root to `your_solution/yourProjectCode/AGENTS.md` (submission rule: everything submitted lives under `your_solution/`, except the root `README.md`). It stays in the root until then so it keeps loading automatically.
+  - `AGENTS.md` was moved from the repo root to `your_solution/yourProjectCode/AGENTS.md` in M5 (submission rule: everything submitted lives under `your_solution/`, except the root `README.md`). It no longer loads automatically from the root.
+  - Stays open after the local gate passes. Done only after the merge to `main`, the push to `origin`, a check that the repo is public and that the Mermaid diagrams render on GitHub, and the submission form.

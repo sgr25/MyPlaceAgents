@@ -1,41 +1,25 @@
 # קוד הפרויקט
 
-**סטטוס:** שלבים 1 עד 3 הושלמו. בשלב 4 התזמור והפקודה `run` בנויים ונבדקו עם מודל מדומה. הרצה חיה של ארבעת התרחישים עוד לא נעשתה.
-
 ## איך מריצים
+1. **התקנה** (Python 3.11+), משורש הריפו: `pip install -e "your_solution/yourProjectCode[dev]"`, ואז `cd your_solution/yourProjectCode`.
+2. **בלי מפתח:** `python -m pytest`.
+3. **מפתח:** `cp .env.example .env`, וממלאים את `GEMINI_API_KEY`. שאר השדות יכולים להישאר ריקים.
+4. **כל הצוות:** `python -m src.cli run --scenarios s2 --out .runs/out`. בלי `--scenarios` רצים כל התרחישים.
 
-דרוש Python 3.11 ומעלה. ההוראות נבדקו בסביבה ריקה ב-Windows עם Python 3.12.
+## פרטים על `run`
+- **בלי `--out`** הפלט נכתב ל-`your_solution/outputs/`. שם ארבעת התרחישים כבר גמורים, ולכן `run` ידלג עליהם. `--force` מריץ אותם שוב וכותב מעל הקבצים שהוגשו.
+- **המפתח נדרש תמיד,** גם כשכל התרחישים גמורים. בלעדיו: `ERR_CONFIG_MISSING_KEY`, קוד 2.
+- **המטמון** (`.runs/cache`) לא ב-git. לכן הרצה מחדש בעותק נקי קוראת למודל. ריצה שנקטעה ממשיכה מהתשובות שנשמרו, ו-`--no-cache` מבקש תשובות חדשות.
+- **קודי יציאה:** 0 תקין, 1 צריך לבדוק למה אין תוצאה, 2 לתקן הגדרה או לחכות ולהריץ שוב.
 
-1. **התקנה**, משורש הריפו (מומלץ בתוך סביבה וירטואלית):
-   ```bash
-   pip install -e "your_solution/yourProjectCode[dev]"
-   cd your_solution/yourProjectCode
-   ```
-   שאר הפקודות רצות מתוך `your_solution/yourProjectCode`.
-2. **בדיקות**, בלי מפתח ובלי קריאות למודל:
-   ```bash
-   python -m pytest
-   ```
-3. **סוכן התאימות**, קוד בלבד, גם הוא בלי מפתח:
-   ```bash
-   python -m src.cli agent --name compliance --input ../stage3-agents/compliance/test_input.json --output .runs/compliance.json
-   ```
-4. **מפתח לסוכנים שקוראים למודל:** מעתיקים את `.env.example` ל-`.env` וממלאים את `GEMINI_API_KEY`. שאר השדות יכולים להישאר ריקים. `.env` לא נכנס ל-git.
-   ```bash
-   cp .env.example .env
-   ```
-5. **`budget` או `itinerary`:** קריאה אחת למודל, ועד 3 בקשות אם יש שגיאה זמנית. קריאה יכולה לארוך כמה דקות.
-   ```bash
-   python -m src.cli agent --name budget --input ../stage3-agents/budget/test_input.json --output .runs/budget.json
-   ```
-6. **תרחיש שלם עם כל הצוות** (דורש מפתח):
-   ```bash
-   python -m src.cli run --scenarios s2
-   ```
-   בלי `--scenarios` רצים כל התרחישים. הפלט נכתב ל-`your_solution/outputs/`, ורק אם עבר את כל הבדיקות. תרחיש גמור לא רץ שוב, אלא אם מוסיפים `--force`. תשובות המודל נשמרות, ולכן ריצה שנקטעה ממשיכה מאותה נקודה. `--no-cache` מבקש תשובות חדשות.
-   קוד יציאה: 0 תקין, 1 צריך לבדוק למה אין תוצאה, 2 לתקן הגדרה או לחכות ולהריץ שוב.
+## סוכן בודד
+`compliance` הוא קוד בלבד ולא דורש מפתח. `budget` ו-`itinerary` דורשים מפתח: קריאה אחת למודל, ועד 3 בקשות אם יש שגיאה זמנית.
+```bash
+python -m src.cli agent --name compliance --input ../stage3-agents/compliance/test_input.json --output .runs/compliance.json
+```
+לסוכן אחר מחליפים את `compliance` בשלושת המקומות.
 
-בסעיפים 3 ו-5 הפלט נכתב ל-`.runs/`, שלא נכנסת ל-git, כדי לא לדרוס את הקבצים שהוגשו.
+**הבודק הרשמי**, בלי מפתח: `python ../../instructions_and_data/selfValidationTool/validate.py`
 
 ## שלב 1
 
@@ -44,11 +28,12 @@
 
 ## מה יש איפה
 
-| תיקייה | תוכן |
+| תיקייה / קובץ | תוכן |
 |---|---|
 | `src/agents/` | שלושת הסוכנים |
 | `src/tools/` | חישוב עלות, כללים, איכות ובניית הקלט לסוכנים |
 | `src/orchestrator/` | סוכן הנסיעות: סבבים, פסילות, חלופות, יומן, בדיקה אחרונה וניסוח |
 | `prompts/` | הפרומפטים |
 | `specs/` | המפרט, התכנון והמשימות |
-| `docs/` | ההכרעות והדיונים |
+| `docs/` | ההכרעות והדיונים: [שלב 2](docs/stage2-debate/decisions.md), [שלב 3](docs/stage3-debate/decisions.md), [שלב 4](docs/stage4-debate/decisions.md) |
+| [`AGENTS.md`](AGENTS.md) | כללי העבודה שלפיהם נכתב הקוד |
