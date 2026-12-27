@@ -161,3 +161,24 @@ Rule: hide from an agent only what it does not need to satisfy the hard rules an
 
 ## 8. travel_agent: Code Orchestration, One LLM Prompt
 Sequencing, vetoes and gating are deterministic Python, and `travel-agent.md` says so. The `travel_agent` has one focused LLM prompt: word `question_for_human` to the organizer and explain the violated constraints in plain Hebrew (`TravelAgentNarrative`). It runs only when Pre-flight found no feasible destination and at least two alternatives were validated. A feasible plan and non-convergence make no `travel_agent` LLM call, and non-convergence has no narrative at all. That prompt is the full prompt recorded in `travel-agent.md`. If the call fails, or its answer fails the code checks (SPEC §6), code templates produce the same fields. The organizer is the traveler whose `notes` mark them as organizing the trip; otherwise a generic form is used.
+
+## 9. Control Room Site (Static Replay)
+
+```mermaid
+flowchart LR
+    OUT["your_solution/outputs/"] --> EXP["scripts/export_site_data.py"]
+    DATA["instructions_and_data/"] --> EXP
+    DOCS["failure-log.md, roles.md, travel-agent.md"] --> EXP
+    SRC["src/ (imported, unchanged)"] --> EXP
+    EXP --> JSON["web/data/site_data.json"]
+    JSON --> WEB["web/ (HTML, CSS, JS)"]
+    WEB --> PAGES["GitHub Pages"]
+```
+
+- **One direction:** the site reads the submission and nothing reads the site. `src/` does not know about `web/` or `scripts/`, and the submitted files stay valid without them.
+- **Logic stays in Python:** the export reuses the calculator, Pre-flight and the Hebrew wording of `src/`. The page only displays, so a number on the screen cannot differ from the one that was validated.
+- **Stale data:** the JSON is committed, so that Pages needs no Python. STD-65 fails when it no longer matches the outputs.
+- **Entrypoint:** the export is a standalone script, like `stage1_baseline.py`, and not a `src.cli` subcommand, because it is not part of a run.
+- **ADR-006 (No framework, no build):** chosen over a React or bundled site. There is one page and one data file, and the folder that is reviewed is exactly the folder that is published.
+- **Layout:** a light theme. `travel_agent` is in the center with the three agents around it, then the step card and the timeline, then the result, and at its bottom the quiet section "פערים ומגבלות מתועדים". An action is always shown by a word and an icon and not by color alone, and animation stops under `prefers-reduced-motion`.
+- **Rollback:** revert the commits of Milestone 7 and turn Pages off. No submitted file is affected.

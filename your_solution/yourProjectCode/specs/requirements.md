@@ -11,10 +11,11 @@ Build an automated, deterministic-guarded multi-agent system ("The Trip Quest") 
 - **Stage 3 (Isolated Agents):** Individual implementation, prompts, and isolated unit test runs (`agent.md`, `test_input.json`, `test_output.json`) for `budget`, `itinerary`, and `compliance`.
 - **Stage 4 (Orchestrator & E2E Execution):** Fully automated end-to-end orchestration (`travel_agent`) generating 8 output files (`trip_plan_s1..s4.json`, `trace_s1..s4.json`) in `your_solution/outputs/` that pass `instructions_and_data/selfValidationTool/validate.py` with exit code `0`.
 - **Code & Quality:** Clean Python 3.11+ codebase in `your_solution/yourProjectCode/` using Pydantic v2, direct `google-genai` SDK, `python-dotenv`, Pytest suite (unit, contract, mock-integration, repo hygiene), CLI trace/cost summary printer, `README.md`, and `.env.example`.
+- **Part 1 (Control Room Site):** One static, read-only Hebrew page that replays the submitted runs (FR-22).
 
 ### 2.2 Out-of-Scope (Non-Goals)
 - Agent frameworks (LangGraph, CrewAI, AutoGen, etc.).
-- Web UI, HTML Trace Viewer, REST API server, or external database.
+- REST API server, external database, or any web UI other than the static, read-only site of FR-22. The site does not run agents, call a model, accept input or need a build step.
 - External web search, real-time travel pricing, or destinations outside `ETH`, `ATH`, `LON`.
 - Multi-model hybrid routing at MVP launch (keep unified default model with config hooks for future per-role overrides).
 
@@ -57,6 +58,12 @@ Build an automated, deterministic-guarded multi-agent system ("The Trip Quest") 
 ### P1 — Secondary
 - **FR-15 (CLI Trace & Cost Summary):** Print a concise terminal summary per scenario showing status, destination, rounds used, total cost vs. budget, personal budget utilization, and LLM call count.
 - **FR-16 (Per-Role Model Config Hook):** Support optional env vars (`MODEL_BUDGET`, `MODEL_ITINERARY`, `MODEL_TRAVEL_AGENT`) falling back to `GEMINI_MODEL`.
+- **FR-22 (Static Control Room Site):** `yourProjectCode/web/` is one RTL Hebrew page in plain HTML, CSS and JavaScript that replays the traces and shows the plans in `your_solution/outputs/`.
+  - **Data:** the page reads only `web/data/site_data.json`, which `scripts/export_site_data.py` builds from the submitted files and the existing functions of `src/` (SPEC §8). The JavaScript holds no price, scenario id or traveler name and computes no cost. `src/`, `prompts/`, `demo_cache/`, `outputs/` and the Stage 1-4 documents do not change for the site.
+  - **Replay:** the page opens on `s2`, stopped at step 1. Play/pause, step forward and back, and a jump to any step, by mouse and keyboard (`Space`; `←` forward and `→` back, because time runs right to left). Text written by code and text written by a model are shown apart and labelled.
+  - **Result:** days with who takes part and who does not, group and personal budget, tradeoffs and blocked destinations. For `s4`: the question to the organizer and the three alternatives side by side. The passport alternative is shown as a management decision and not as a plan ready to book, and a personal cap that an alternative exceeds is marked.
+  - **Honesty:** the page says that it is a recording of a real run. The gaps listed in `travel-agent.md` appear in a quiet section, "פערים ומגבלות מתועדים", at the bottom of the result. The comparison with Stage 1 (`s2`, `s3`) shows one measure computed the same way on both sides, and claims no more than it shows: repeated activities in `s3` were reduced, not eliminated.
+  - **Publishing:** GitHub Pages serves only `your_solution/yourProjectCode/web`. The page credits © Place IL, and only catalog items that appear in a submitted plan are exported.
 
 ## 4. Non-Functional Requirements (NFRs)
 - **Latency:** Timeout per LLM API call from `LLM_TIMEOUT_SEC`, default 300 (Stage 1 calls on `gemini-3.8-flash` took 71-148 seconds and the Stage 3 `itinerary` smoke call took 183, so no per-scenario latency target is set).
@@ -66,7 +73,7 @@ Build an automated, deterministic-guarded multi-agent system ("The Trip Quest") 
 - **Security & Repo Hygiene:** Public repository. Never commit `.env`, API keys, `.venv/`, `__pycache__/`, `.runs/`, or `context_bundle.txt`. Commit `.env.example` with key names only.
 
 ## Implementation Status
-Everything specified here is implemented and tested; the last code changes were made in T6.1. The live runs of all four scenarios were completed on 2026-12-26 (T4.3), the run of `s4` with a third alternative on 2026-12-27 (T6.2), and the files in `outputs/` and the documents that describe them were updated the same day (T6.3).
+Everything specified here except FR-22 (Milestone 7, in progress) is implemented and tested; the last code changes were made in T6.1. The live runs of all four scenarios were completed on 2026-12-26 (T4.3), the run of `s4` with a third alternative on 2026-12-27 (T6.2), and the files in `outputs/` and the documents that describe them were updated the same day (T6.3).
 
 ## 5. Acceptance Criteria
 1. `pytest -v` passes 100% (unit, contract, mock-integration, repo hygiene) with 0 live API calls required.

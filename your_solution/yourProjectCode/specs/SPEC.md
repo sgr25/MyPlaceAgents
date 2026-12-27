@@ -478,6 +478,8 @@ Stateless. Each takes its input model from §2 and returns its output model, so 
 | **STD-62** | Integration (Mock LLM) | A plan and every alternative with an excluded traveler and a wrong model reason; a revision round after it; an open finding about the overlapping activity | The written files hold the code entries, without the wrong reason and without `traveler_id: null`, and `HardOutputGuard` already sees them. The model gets its own entries back in the revision. The open finding and the code entry both stay. A feasible plan with a choice of destinations or with a blocked one ends with the destination entry, and the trace does not change; an alternative never has one. |
 | **STD-63** | Hygiene (Stage 1 and Stage 4 files) | `stage1-single-agent/prompt.md` with `prompts/stage1_single.txt`; `travel-agent.md` with `prompts/infeasible_narrative.txt` | The prompt quoted in each document equals its file, line endings normalised. Stage 1 has exactly one `text` block; Stage 4 has exactly one pair of the fixed markers of STD-52. |
 | **STD-64** | Integration (`cli run --demo`) | Saved answers, with no key and other settings in the environment; from another working directory; a missing `itinerary` answer; a missing narrative, also after a demo that worked; `--out` at `outputs/`, relative too; `--no-cache`. Also the real `demo_cache/`, all four scenarios, with the network blocked | The same files as the run that saved the answers, with no request. A missing answer is `2`, says that the saved answers do not match the code, and leaves neither output file of that scenario. `--out` at `outputs/` and `--no-cache` are `2` before any scenario starts. The real `demo_cache/` gives `0`, every one of its 16 files is used, and the 8 files equal `your_solution/outputs/` as JSON. |
+| **STD-65** | Unit, Integration (`scripts/export_site_data.py`) | The submitted outputs, the scenarios, `failure-log.md` and `travel-agent.md`; the script run as a separate process from the repo root and from `yourProjectCode`, without `PYTHONPATH`; a quote, a gap or a trace label that is not found | All 4 scenarios and 6 plans (3 plans, 3 alternatives). Totals, categories, cost per traveler and what remains equal `compute_budget`, and the totals equal `outputs/`. Every trace step is there in order, and its segments joined give the original summary. Phases, the target of a `travel_agent` `revise`, and the measures of the Stage 1 comparison are as in §8. Quotes and gaps equal their source. The catalog holds exactly the items used in the plans. No local path, email or key. The committed `site_data.json` equals a fresh export, compared as JSON. Both working directories give the same file. A missing source text stops the export with a non-zero exit and leaves the old file as it was. |
+| **STD-66** | Hygiene (`web/`, `pages.yml`) | `index.html`, `styles.css`, `app.js`, `.github/workflows/pages.yml` | No `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval` or `new Function`; no inline script, style or event handler; a Content-Security-Policy as in §8. No resource is loaded from another host, and every local path is relative and exists. `app.js` holds no scenario id, traveler id or name, catalog id, budget or plan total. The workflow triggers on, and uploads, exactly the paths of §8. |
 
 ## 6. Check Levels (single source of truth)
 
@@ -585,3 +587,63 @@ The expiry and the required date are never part of `NarrativeInput`, so a date t
 - **Structured output:** every call sends a `response_json_schema`, and Pydantic still validates the answer against the full model. `response_schema` is not used: the API rejected the `additional_properties` that `extra="forbid"` produces there (400, smoke call of 2026-12-24). Before sending, code keeps only the keywords the SDK documents as supported (today this removes `default`), and only `$` keywords next to a `$ref`. No `max_output_tokens` is set. An answer cut off by the token limit (`finish_reason` `MAX_TOKENS`) raises `ERR_LLM_OUTPUT_TRUNCATED`: no schema repair and no retry.
 - **Call record:** the client keeps, for every answer the API returned, the model and thinking level sent, `finish_reason`, and the input, thinking and output token counts. A cache hit adds no record.
 - **Request record:** the client also keeps, for every HTTP request it sent, the duration in seconds (without the wait before a retry) and the outcome. It is written before any error is raised, so a call that finally fails (retries used up, daily quota, fatal error) still leaves all its requests. The outcome is exactly one of: `answered` (the API returned an answer, also a truncated or schema-invalid one), the HTTP status code (`503`), or, when the error has none, the exception class name (`RemoteProtocolError`, `ReadTimeout`). It is never empty or `None`, and never holds the exception message, so it cannot carry the API key. A cache hit, or a client with no key, sends no request and adds no record. The records live in memory only, for the run summary, and are cleared with the other counters at the start of a scenario; nothing is added to `.runs/` or to any output file. Timeout, retry policy, thinking levels and error codes do not change.
+
+## 8. Site Data Contract (`web/data/site_data.json`)
+Built by `scripts/export_site_data.py` and read by `web/app.js`. The file is generated and committed; it is never edited by hand. All text is plain text, and the page renders it only through `textContent`.
+
+```text
+{
+  meta: { generated_from, model, default_scenario_id, recording_note_he, copyright, repo_url },
+  agents: [ { id, name_he, role_he, kind: "code" | "llm_code" | "code_llm_narrative" } ],
+  catalog: {
+    destinations: { <city>: { name } },
+    transport:    { <id>: { name, depart, arrive, price_pp } },
+    hotels:       { <id>: { name, stars, steps, elevator, quiet, notes } },
+    activities:   { <id>: { name, category, price_pp, steps, notes } },
+    documents:    { <id>: { name, fee_pp_ils } }
+  },
+  scenarios: [ {
+    id, title_he, story_he, status, has_veto,
+    dates: { start, end }, group_budget_ils,
+    travelers: [ { id, name, max_steps, dietary, personal_budget_ils, wishes, passport_expires } ],
+    blocked_destinations: [ { destination, reasons_he: [ ] } ],
+    trace_steps: [ {
+      step, agent, action, round,
+      phase: { kind: "planning" | "opening" | "alternative" | "closing", number, label_he },
+      target_agents: [ ],
+      segments: [ { kind: "code" | "model" | "mixed", text } ]
+    } ],
+    plans: [ {
+      relaxes: [ ], relaxes_he: [ ], destination, traveler_ids,
+      transport, lodging, days, documents, tradeoffs,
+      budget: { total, by_category, remaining_group_ils,
+                per_traveler: [ { traveler_id, cost_ils, cap_ils, remaining_ils } ] }
+    } ],
+    violated_constraints: [ ], question_for_human,
+    known_gaps: [ { kind: "trace" | "plan", step, text_he } ],
+    stage1_comparison: [ {
+      title_he, what_happened_he, run, quotes: [ ],
+      measure_he, stage1_value, team_value, result: "solved" | "reduced" | "not_solved"
+    } ]
+  } ]
+}
+```
+
+- **Agents and `meta`:** name and role come from the table in `roles.md`. `model` is `DEFAULT_MODEL` of `src/config.py`. `default_scenario_id` is the first feasible scenario whose trace has a `veto` (today `s2`), so that no scenario id is written in the script.
+- **Plans:** a feasible scenario has one plan, with empty `relaxes`. An infeasible one has its alternatives, in the order of `outputs/`. In a feasible scenario `question_for_human` is `null` and `violated_constraints` is empty. `null` is allowed in this file, unlike in `outputs/`.
+- **Money:** every amount comes from `compute_budget`, called with the plan's `relaxes`. A negative `remaining_ils` is an exceeded personal cap. A total that differs from `outputs/` stops the export.
+- **Blocked destinations:** from `preflight_check`, one reason per blocker, worded by `describe_blocked` and `with_blocked_facts`.
+- **Segments:** the summary is split without losing a character. The text after `נימוק המודל:` is `model`. The text after `שאלה למארגנ/ת:` in `escalate` is `mixed`, because code may have added facts to the model's question. Everything else, both labels included, is `code`. A `model` segment is shown as written, also when it is inaccurate.
+- **Phases:** a feasible run is one `planning` phase. In an infeasible run the first event is `opening`, `escalate` is `closing`, and every `budget` `propose` starts the next `alternative`. `round` restarts in each alternative, so the page shows it only inside its phase.
+- **Target agents:** only for a `travel_agent` `revise`: the agents its summary names, found with `AGENT_HE`. Otherwise empty.
+- **Known gaps:** from the section "מגבלות ופערים שמצאנו בקריאה" of `travel-agent.md`, without its Markdown marks. A table row goes to the scenario and trace step it names. A bullet goes to every scenario it names; a nested bullet that names none goes with its parent. `step` is `null` for a gap of a plan. `text_he` has one line per table cell, after the title of its column, or per bullet, the parent first.
+- **Stage 1 comparison:** only for scenarios that `failure-log.md` cites. Title, description and quotes are taken from it. The run is the one its quotes cite. One function per failure computes the measure on the plan of that run and on the submitted plan:
+  1. the absolute difference between `budget.total` and `compute_budget`, in ILS;
+  2. middle days with no activity for anyone;
+  3. repeats: for each traveler and activity, the number of dates beyond the first;
+  4. evenings on which a traveler who asked for `"שקט"` is in a `nightlife` activity.
+
+  `solved` means `team_value` is 0, `reduced` means it is lower than `stage1_value` but not 0, and otherwise `not_solved`. This is one run against one run and not a statistical claim, and the page says so.
+- **Running the script:** `python scripts/export_site_data.py`, from any working directory. It finds the project root from `__file__`, puts it first on `sys.path` before importing `src`, and derives every input and output path from it. It needs no key and no network, and writes through `.tmp` + `os.replace`.
+- **Page security:** `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'`, in a `<meta>` element. System fonts only. Opened from `file://`, where the browser blocks the data file, the page explains how to serve it locally.
+- **Publishing (`.github/workflows/pages.yml`):** triggers are `workflow_dispatch` and a `push` to `main` that touches `your_solution/yourProjectCode/web/**` or `.github/workflows/pages.yml`. The uploaded artifact path is `your_solution/yourProjectCode/web`. Permissions: `contents: read`, `pages: write`, `id-token: write`.
