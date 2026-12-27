@@ -266,10 +266,10 @@ def test_split_on_some_nights_names_them(world, scenarios) -> None:
 def test_destination_entry_states_the_options_and_the_costs(world, scenarios) -> None:
     scenario = scenarios["s1"]
     found = preflight_check(world, scenario)
-    [entry] = destination_tradeoff(world, found, eth_draft(scenario), 18605)
+    [entry] = destination_tradeoff(world, scenario, found, eth_draft(scenario), 18605)
     assert entry.traveler_id is None
     assert "אילת" in entry.issue and "לונדון" in entry.issue
-    assert "אתונה" not in " ".join((entry.issue, entry.decision, entry.reason))  # blocked
+    assert "אתונה" not in entry.issue + entry.decision  # blocked, so it was not a choice
     assert "נבחר" in entry.decision and entry.decision.index("אילת") < entry.decision.index("לונדון")
     for cost in ("6,240", "21,305", "18,605"):
         assert entry.reason.count(cost) == 1, cost
@@ -280,14 +280,16 @@ def test_destination_entry_states_the_options_and_the_costs(world, scenarios) ->
 def test_no_claim_of_cheaper_when_it_is_not_true(world, scenarios, total) -> None:
     scenario = scenarios["s1"]
     found = preflight_check(world, scenario)
-    [entry] = destination_tradeoff(world, found, eth_draft(scenario), total)
+    [entry] = destination_tradeoff(world, scenario, found, eth_draft(scenario), total)
     assert "פחות" not in entry.reason and f"{total:,}" in entry.reason
 
 
 def test_the_dearer_destination_is_not_called_cheaper(world, scenarios) -> None:
     scenario = scenarios["s1"]
     found = preflight_check(world, scenario)
-    [entry] = destination_tradeoff(world, found, clean_lon_draft(scenario), 26120)
+    [entry] = destination_tradeoff(
+        world, scenario, found, clean_lon_draft(scenario), 26120
+    )
     assert entry.decision.index("לונדון") < entry.decision.index("אילת")
     assert "פחות" not in entry.reason
 
@@ -296,14 +298,42 @@ def test_only_the_dearer_of_two_others_is_named(world, scenarios) -> None:
     scenario = scenarios["s1"]
     found = preflight_check(world, scenario, {"passport"})
     assert [f.feasible for f in found] == [True] * 3
-    [entry] = destination_tradeoff(world, found, eth_draft(scenario), 15000)
-    assert "11,205" in entry.reason
+    [entry] = destination_tradeoff(world, scenario, found, eth_draft(scenario), 15000)
+    assert "11,205" in entry.reason and "נפסלו" not in entry.reason  # nothing was blocked
     claim = entry.reason.split("פחות מהמינימום של")[1]
     assert "לונדון" in claim and "אתונה" not in claim
 
 
-def test_no_entry_without_a_choice(world, scenarios) -> None:
+def test_blocked_destination_is_named_with_its_reason(world, scenarios) -> None:
+    scenario = scenarios["s3"]
+    found = preflight_check(world, scenario)
+    [entry] = destination_tradeoff(world, scenario, found, eth_draft(scenario), 18405)
+    blocked = entry.reason.split("יעדים שנפסלו: ")[1]
+    for fact in ("אתונה", "הדרכון של יעל", "20.5.2027", "25.6.2027"):
+        assert fact in blocked, fact
+    assert "לונדון" not in blocked
+
+
+def test_one_possible_destination_claims_no_choice(world, scenarios) -> None:
     scenario = scenarios["s2"]
     found = preflight_check(world, scenario)
     assert [f.destination for f in found if f.feasible] == ["ETH"]
-    assert destination_tradeoff(world, found, eth_draft(scenario), 17035) == []
+    [entry] = destination_tradeoff(world, scenario, found, eth_draft(scenario), 17035)
+    assert entry.traveler_id is None
+    assert "יותר מיעד" not in entry.issue and "אילת" in entry.issue
+    assert "ולא" not in entry.decision
+    athens, london = entry.reason.split("; ")
+    assert "אתונה" in athens and "הדרכון של יעל" in athens and "15.6.2027" in athens
+    # The numbers are of the group, so they belong to its reason and not to the personal cap.
+    group, personal = london.split("), ")
+    assert "לונדון" in group and "מתקציב הקבוצה (" in group
+    for number in ("21,305", "17,500", "3,805"):
+        assert number in group, number
+    assert "רן" in personal and not any(c.isdigit() for c in personal)
+
+
+def test_no_entry_when_nothing_was_chosen_or_blocked(world, scenarios) -> None:
+    scenario = scenarios["s2"].model_copy(update={"destinations_allowed": ["ETH"]})
+    found = preflight_check(world, scenario)
+    assert [f.feasible for f in found] == [True]
+    assert destination_tradeoff(world, scenario, found, eth_draft(scenario), 17035) == []

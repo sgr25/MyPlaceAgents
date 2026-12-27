@@ -1,0 +1,98 @@
+{
+  "days": [
+    {
+      "date": "2027-03-07",
+      "items": [
+        {
+          "activity_id": "A-LON-05",
+          "start": "19:00",
+          "end": "20:30",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-LON-08",
+          "start": "21:00",
+          "end": "23:30",
+          "traveler_ids": ["itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-08",
+      "items": [
+        {
+          "activity_id": "A-LON-04",
+          "start": "10:00",
+          "end": "13:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-LON-01",
+          "start": "14:00",
+          "end": "17:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-09",
+      "items": [
+        {
+          "activity_id": "A-LON-09",
+          "start": "11:00",
+          "end": "13:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-LON-03",
+          "start": "14:00",
+          "end": "17:00",
+          "traveler_ids": ["noa", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-10",
+      "items": [
+        {
+          "activity_id": "A-LON-02",
+          "start": "10:30",
+          "end": "13:30",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-LON-10",
+          "start": "14:30",
+          "end": "17:30",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-11",
+      "items": [
+        {
+          "activity_id": "A-LON-04",
+          "start": "10:00",
+          "end": "13:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        }
+      ]
+    }
+  ],
+  "tradeoffs": [
+    {
+      "traveler_id": "noa",
+      "issue": "נועה ביקשה שקט בעוד שאיתי ביקש חיי לילה",
+      "decision": "פיצול הקבוצה בערב ה-7 במרץ: איתי, רן ויעל יצאו לבר קוקטיילים בסוהו ונועה נשארה לנוח",
+      "reason": "שמירה על העדפת השקט של נועה תוך מענה לבקשת חיי הלילה של איתי"
+    },
+    {
+      "traveler_id": "dana",
+      "issue": "פעילות במגדל לונדון דורשת צעדים רבים ואינה מתאימה למגבלת הצעדים של דנה",
+      "decision": "דנה לא שובצה לביקור במגדל לונדון ב-9 במרץ",
+      "reason": "מגבלת כשירות רפואית/צעדים של דנה לפעילות זו"
+    }
+  ],
+  "summary_he": "המסלול בלונדון משלב בין מוקדי תרבות מרכזיים, שווקים וטבע עירוני בפארקים ובגנים. ניתנה תשומת לב להעדפות המטיילים תוך פיצול מותאם בפעילויות ערב ופעילויות בעלות מגבלות הליכה. הלוח עומד בזמני הטיסות והפתיחה של כלל האתרים."
+}

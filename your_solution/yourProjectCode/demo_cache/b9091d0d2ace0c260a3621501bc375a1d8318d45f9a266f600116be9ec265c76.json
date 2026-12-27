@@ -1,0 +1,14 @@
+{
+  "days": [
+    {"date": "2027-03-07", "items": [{"activity_id": "A-ATH-02", "start": "11:00", "end": "13:00", "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]}, {"activity_id": "A-ATH-07", "start": "13:30", "end": "14:30", "traveler_ids": ["noa", "dana", "ran", "yael"]}]},
+    {"date": "2027-03-08", "items": [{"activity_id": "A-ATH-04", "start": "10:30", "end": "12:30", "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]}, {"activity_id": "A-ATH-08", "start": "20:30", "end": "23:30", "traveler_ids": ["dana", "itai", "ran", "yael"]}]},
+    {"date": "2027-03-09", "items": [{"activity_id": "A-ATH-03", "start": "10:30", "end": "13:00", "traveler_ids": ["noa", "itai", "ran", "yael"]}, {"activity_id": "A-ATH-09", "start": "14:00", "end": "16:00", "traveler_ids": ["dana"]}]},
+    {"date": "2027-03-10", "items": [{"activity_id": "A-ATH-05", "start": "10:30", "end": "15:30", "traveler_ids": ["noa", "itai", "ran", "yael"]}, {"activity_id": "A-ATH-06", "start": "13:00", "end": "14:30", "traveler_ids": ["dana"]}]},
+    {"date": "2027-03-11", "items": [{"activity_id": "A-ATH-09", "start": "11:00", "end": "13:00", "traveler_ids": ["noa", "itai", "ran", "yael"]}]}
+  ],
+  "tradeoffs": [
+    {"traveler_id": "noa", "issue": "נועה ביקשה שקט ואיתי ביקש חיי לילה", "decision": "פיצול הקבוצה בערב הברים בגזי כך שנועה נשארת לנוח ושאר החברים יוצאים לבלות", "reason": "מענה על בקשת השקט של נועה במקביל למימוש משאלת חיי הלילה של איתי"},
+    {"traveler_id": "dana", "issue": "מגבלת נגישות מול פעילויות הליכה מאומצות של הקבוצה", "decision": "שיבוץ דנה בפעילויות חלופיות מותאמות של ספא וקולינריה בזמן שהקבוצה בסיורים", "reason": "התאמה מלאה למגבלת הצעדים של דנה תוך שמירה על רצף חוויות לכולם"}
+  ],
+  "summary_he": "לוח הפעילויות לאתונה עודכן והותאם לתקציב הקבוצתי הכולל תוך שמירה על העדפות המטיילים. התכנית כוללת שילוב של אתרי תרבות, טבע, קולינריה מקומית וחיי לילה. חלוקת המשתתפים בוצעה בהתאם להעדפות השקט והנגישות של כל חבר בקבוצה."
+}

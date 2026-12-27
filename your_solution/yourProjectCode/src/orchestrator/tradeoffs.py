@@ -17,6 +17,8 @@ from src.models import (
     TradeoffItem,
     Traveler,
 )
+from src.orchestrator.narrative import with_blocked_facts
+from src.tools.agent_inputs import city_name, describe_blocked
 from src.tools.compliance_check import WISH_QUIET
 from src.tools.eligibility import breaks_diet, too_many_steps
 from src.world import WorldRepository
@@ -204,18 +206,41 @@ def limit_tradeoffs(
     return entries
 
 
+def _why_blocked(
+    world: WorldRepository, scenario: Scenario, found: DestinationFeasibility
+) -> str:
+    """Every reason with its own numbers, so that none of them lands on another reason."""
+    reasons = []
+    for blocker in found.blockers:
+        alone = found.model_copy(update={"blockers": [blocker]})
+        [reason] = describe_blocked(world, scenario, alone).reasons_he
+        reasons.append(with_blocked_facts(world, scenario, alone, reason))
+    return f"{city_name(world, found.destination)} - {', '.join(reasons)}"
+
+
 def destination_tradeoff(
     world: WorldRepository,
+    scenario: Scenario,
     preflight: list[DestinationFeasibility],
     draft: PlanDraft,
     total_ils: int,
 ) -> list[TradeoffItem]:
-    """What was possible and what it costs. Not why the model chose it: that is in the trace."""
+    """What was possible, what it costs and what was blocked.
+
+    Not why the model chose it: that is in the trace.
+    """
     minimum = {f.destination: f.min_cost_ils for f in preflight if f.feasible}
-    if len(minimum) < 2:
-        return []
-    names = {city: world.rules["destinations"][city]["name"] for city in minimum}
+    blocked = "; ".join(_why_blocked(world, scenario, f) for f in preflight if not f.feasible)
+    names = {city: city_name(world, city) for city in minimum}
     chosen = names[draft.destination]
+    if len(minimum) == 1:
+        if not blocked:
+            return []
+        return [TradeoffItem(
+            issue=f"רק יעד אחד אפשרי: {chosen}",
+            decision=f"הטיול מתוכנן ל{chosen}",
+            reason=f"יעדים שנפסלו: {blocked}",
+        )]
     others = [names[city] for city in minimum if city != draft.destination]
     costs = ", ".join(f'{names[city]} {cost:,} ש"ח' for city, cost in minimum.items())
     reason = (
@@ -225,6 +250,8 @@ def destination_tradeoff(
     dearer = [names[city] for city, cost in minimum.items() if cost > total_ils]
     if dearer:
         reason += f", פחות מהמינימום של {', '.join(dearer)}"
+    if blocked:
+        reason += f". יעדים שנפסלו: {blocked}"
     return [TradeoffItem(
         issue=f"יש יותר מיעד אפשרי אחד: {', '.join(names.values())}",
         decision=f"נבחר היעד {chosen}, ולא {', '.join(others)}",

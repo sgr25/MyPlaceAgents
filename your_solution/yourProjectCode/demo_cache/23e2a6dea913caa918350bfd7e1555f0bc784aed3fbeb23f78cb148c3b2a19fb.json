@@ -1,0 +1,92 @@
+{
+  "days": [
+    {
+      "date": "2027-03-11",
+      "items": [
+        {
+          "activity_id": "A-ETH-02",
+          "start": "09:30",
+          "end": "14:30",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-12",
+      "items": [
+        {
+          "activity_id": "A-ETH-03",
+          "start": "09:30",
+          "end": "11:30",
+          "traveler_ids": ["noa", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-06",
+          "start": "12:00",
+          "end": "13:30",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-13",
+      "items": [
+        {
+          "activity_id": "A-ETH-01",
+          "start": "10:00",
+          "end": "13:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-07",
+          "start": "20:30",
+          "end": "23:30",
+          "traveler_ids": ["dana", "itai", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-14",
+      "items": [
+        {
+          "activity_id": "A-ETH-08",
+          "start": "11:00",
+          "end": "13:00",
+          "traveler_ids": ["noa", "dana", "itai", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-04",
+          "start": "17:00",
+          "end": "19:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-15",
+      "items": [
+        {
+          "activity_id": "A-ETH-05",
+          "start": "12:00",
+          "end": "13:30",
+          "traveler_ids": ["noa", "dana", "ran", "yael"]
+        }
+      ]
+    }
+  ],
+  "tradeoffs": [
+    {
+      "traveler_id": "noa",
+      "issue": "בקשת שקט מול חיי לילה",
+      "decision": "אי-השתתפות של נועה בבר 'אלמוג'",
+      "reason": "נועה ביקשה שקט ולכן אינה משתתפת בפעילויות לילה, בעוד חלק מחברי הקבוצה יוצאים לבלות."
+    },
+    {
+      "traveler_id": "ran",
+      "issue": "מגבלת תקציב אישי",
+      "decision": "אי-השתתפות של רן בבילוי בבר ובספא",
+      "reason": "הוצאת רן מפעילויות אלו מאפשרת לו לעמוד במגבלת התקציב האישי ולהשתתף בשאר פעילויות הקבוצה."
+    }
+  ],
+  "summary_he": "לוח הפעילויות עודכן כך שרן יעמוד במסגרת התקציב האישי שלו באמצעות ויתור על חלק מהפעילויות הלא-הכרחיות. הלוח שומר על מענה לבקשות הטבע והשקט של נועה וחיי הלילה של איתי, תוך הקפדה על פעילויות יומיות ומגבלות הזמנים."
+}

@@ -1,0 +1,38 @@
+{
+  "destination": "ETH",
+  "traveler_ids": ["noa", "dana", "itai", "ran", "yael"],
+  "transport": [
+    {
+      "transport_id": "T-ETH-F1",
+      "date": "2027-03-07",
+      "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+    },
+    {
+      "transport_id": "T-ETH-R2",
+      "date": "2027-03-11",
+      "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+    }
+  ],
+  "lodging": [
+    {
+      "hotel_id": "H-ETH-1",
+      "check_in": "2027-03-07",
+      "check_out": "2027-03-11",
+      "rooms": [
+        {
+          "room_type": "single",
+          "traveler_ids": ["noa"]
+        },
+        {
+          "room_type": "double",
+          "traveler_ids": ["dana", "yael"]
+        },
+        {
+          "room_type": "double",
+          "traveler_ids": ["itai", "ran"]
+        }
+      ]
+    }
+  ],
+  "summary_he": "נבחרה אילת כדי לאפשר טיסות נוחות ומלון שקט בדירוג 4 כוכבים שמתאים לכולם, תוך עמידה מלאה בתקציבים והשארת מרווח לפעילויות. כל הקבוצה לנה יחד במלון 'ים סוף' עם חדר יחיד לנועה שביקשה שקט ושני חדרים זוגיים לשאר המטיילים. הטיסות שנבחרו מאפשרות מקסימום שעות שהייה ופעילות ביעד."
+}

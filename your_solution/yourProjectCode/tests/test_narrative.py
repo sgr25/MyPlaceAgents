@@ -12,7 +12,12 @@ from src.agents.base import render_prompt
 from src.errors import ERR_LLM_API_TRANSIENT, TripQuestError
 from src.llm_client import LLMClient
 from src.models import NarrativeInput, TravelAgentNarrative
-from src.orchestrator.narrative import check_narrative, passport_facts, write_narrative
+from src.orchestrator.narrative import (
+    before_question,
+    check_narrative,
+    passport_facts,
+    write_narrative,
+)
 from src.tools.agent_inputs import build_narrative_input
 from src.tools.preflight import preflight_check
 from tests.helpers import ath_draft, eth_draft, lon_draft
@@ -22,6 +27,7 @@ COMPLETE = (
     "נועה, אילת עולה 12,300. לונדון עולה 25,625, שהם 8,625 מעל התקציב ו-425 מעל התקרה של רן, "
     "והמינימום שם הוא 21,305. מה לבחור?"
 )
+BEFORE = COMPLETE.removesuffix("מה לבחור?")
 
 
 def _chosen(scenario) -> list:
@@ -76,7 +82,7 @@ def _assert_exact_numbers(result: TravelAgentNarrative) -> None:
 def _assert_template(result: TravelAgentNarrative) -> None:
     _assert_exact_numbers(result)
     question = result.question_for_human
-    assert question.count("?") == 1
+    assert question.count("?") == 1 and question.endswith(". איזו חלופה לבחור?")
     for fact in ("20.5.2027", "11.6.2027", "8,625", "21,305"):
         assert question.count(fact) == 1, fact
 
@@ -237,18 +243,19 @@ def test_good_answer_is_kept_and_only_gets_the_missing_numbers(world, scenarios)
     assert eilat == LINES[0]  # no number stands behind this block
     assert athens.startswith(LINES[1]) and london.startswith(LINES[2])
     _assert_exact_numbers(result)
-    added = result.question_for_human.removeprefix(COMPLETE)
-    assert added == " חלופה 3 (אתונה): הדרכון של יעל בתוקף עד 20.5.2027, נדרש תוקף עד 11.6.2027."
+    fact = "חלופה 3 (אתונה): הדרכון של יעל בתוקף עד 20.5.2027, נדרש תוקף עד 11.6.2027."
+    assert result.question_for_human == f"{BEFORE}{fact} מה לבחור?"
     assert prompts == [render_prompt("infeasible_narrative", _input(world, scenario))]
 
 
-def test_std_41_missing_budget_numbers_are_appended(world, scenarios) -> None:
+def test_std_41_missing_budget_numbers_come_before_the_question(world, scenarios) -> None:
     question = "אילת ב-12,300 או לונדון ב-25,625?"
     result, problems, _ = _write(world, scenarios["s4"], _answer(question))
 
     assert problems == []
-    added = result.question_for_human.removeprefix(question)
+    added = result.question_for_human.removesuffix(f" {question}")
     assert added != result.question_for_human
+    assert added.index("חלופה 2") < added.index("חלופה 3")
     assert all(number in added for number in ("8,625", "425", "21,305"))
     assert "25,625" not in added  # already there
     assert "רן" in added
@@ -274,6 +281,23 @@ def test_std_31_failed_call_gives_a_complete_template(world, scenarios, named) -
         assert line.startswith(name)
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("יש שתי חלופות. מה לבחור?", "יש שתי חלופות. עובדה. מה לבחור?"),
+        ("שלום נועה! מה לבחור?", "שלום נועה! עובדה. מה לבחור?"),
+        ("מה לבחור?", "עובדה. מה לבחור?"),
+        # Neither a date nor a decimal ends a sentence.
+        ("שלום. לנסוע עם דרכון עד 20.5.2027 או לוותר?",
+         "שלום. עובדה. לנסוע עם דרכון עד 20.5.2027 או לוותר?"),
+        ("לנסוע ב-20.5.2027 ב-1.5 שעות?", "עובדה. לנסוע ב-20.5.2027 ב-1.5 שעות?"),
+    ],
+)
+def test_std_41_facts_come_right_before_the_question_sentence(text, expected) -> None:
+    assert before_question(text, ["עובדה."]) == expected
+    assert before_question(text, []) == text
+
+
 # --- a line about the wrong destination, and the numbers that code adds ---
 
 
@@ -286,7 +310,8 @@ def test_std_53_only_the_line_without_its_destination_is_replaced(world, scenari
     assert result.violated_constraints[0] == LINES[0]
     assert result.violated_constraints[1].startswith("אתונה: הדרכון של יעל אינו בתוקף הנדרש")
     assert result.violated_constraints[2].startswith(LINES[2])
-    assert result.question_for_human.startswith(COMPLETE)
+    assert result.question_for_human.startswith(BEFORE)
+    assert result.question_for_human.endswith(" מה לבחור?")
     _assert_exact_numbers(result)
 
 

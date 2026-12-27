@@ -16,7 +16,7 @@ from src.tools.preflight import preflight_check
 from src.world import WorldRepository
 
 
-def _paths(out_dir: str | Path, scenario_id: str) -> tuple[Path, Path]:
+def output_paths(out_dir: str | Path, scenario_id: str) -> tuple[Path, Path]:
     root = Path(out_dir)
     return root / f"trip_plan_{scenario_id}.json", root / f"trace_{scenario_id}.json"
 
@@ -31,7 +31,7 @@ def _without_nulls(value: Any) -> Any:
 
 def write_outputs(out_dir: str | Path, plan: dict, trace: list) -> None:
     plan = _without_nulls(plan)  # validate.py crashes on some of them
-    for path, payload in zip(_paths(out_dir, plan["scenario_id"]), (plan, trace), strict=True):
+    for path, payload in zip(output_paths(out_dir, plan["scenario_id"]), (plan, trace), strict=True):
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix(".tmp")
         temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -73,7 +73,7 @@ def is_finished(out_dir: str | Path, world: WorldRepository, scenario: Scenario)
     try:
         plan, trace = (
             json.loads(path.read_text(encoding="utf-8"))
-            for path in _paths(out_dir, scenario.scenario_id)
+            for path in output_paths(out_dir, scenario.scenario_id)
         )
     except (OSError, ValueError):
         return False

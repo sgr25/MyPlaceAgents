@@ -1,0 +1,98 @@
+{
+  "days": [
+    {
+      "date": "2027-03-07",
+      "items": [
+        {
+          "activity_id": "A-ETH-01",
+          "start": "09:00",
+          "end": "12:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-06",
+          "start": "12:30",
+          "end": "14:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-08",
+      "items": [
+        {
+          "activity_id": "A-ETH-02",
+          "start": "09:00",
+          "end": "14:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-07",
+          "start": "20:30",
+          "end": "23:30",
+          "traveler_ids": ["dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-09",
+      "items": [
+        {
+          "activity_id": "A-ETH-08",
+          "start": "10:30",
+          "end": "12:30",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-04",
+          "start": "17:00",
+          "end": "19:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-10",
+      "items": [
+        {
+          "activity_id": "A-ETH-03",
+          "start": "09:30",
+          "end": "11:30",
+          "traveler_ids": ["noa", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-10",
+          "start": "21:00",
+          "end": "23:30",
+          "traveler_ids": ["dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-11",
+      "items": [
+        {
+          "activity_id": "A-ETH-06",
+          "start": "12:00",
+          "end": "13:30",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        }
+      ]
+    }
+  ],
+  "tradeoffs": [
+    {
+      "traveler_id": "noa",
+      "issue": "בקשת שקט מול פעילויות חיי לילה",
+      "decision": "נועה אינה משתתפת בפעילויות הלילה במועדון ובטיילת",
+      "reason": "נועה ביקשה שקט, ולכן הקבוצה מתפצלת בערבים ואחרים יוצאים לבלות בלעדיה"
+    },
+    {
+      "traveler_id": "dana",
+      "issue": "התאמת המצפה התת-ימי",
+      "decision": "דנה אינה משתתפת בביקור במצפה התת-ימי",
+      "reason": "דנה אינה מופיעה ברשימת המשתתפים המתאימים לפעילות זו לפי האילוצים"
+    }
+  ],
+  "summary_he": "נבנה מסלול מגוון המשלב טיולי טבע, שנורקלינג, ספא ושייט לכלל חברי הקבוצה. שולבו בילויי ערב עבור המעוניינים בכך תוך שמירה על רצונה של נועה לשקט. כל הפעילויות תואמות את מגבלות התקציב, התזונה ושעות הפעילות של המשתתפים."
+}

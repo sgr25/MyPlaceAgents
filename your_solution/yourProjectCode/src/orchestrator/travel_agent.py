@@ -308,8 +308,15 @@ def _opening(
 class _Run:
     """One scenario from Pre-flight to a written output, or to an error."""
 
-    def __init__(self, client: LLMClient, world: WorldRepository, scenario: Scenario) -> None:
+    def __init__(
+        self,
+        client: LLMClient,
+        world: WorldRepository,
+        scenario: Scenario,
+        saved_only: bool = False,
+    ) -> None:
         self.client, self.world, self.scenario = client, world, scenario
+        self.saved_only = saved_only
         self.trace = TraceRecorder()
         self.drafts: list[dict] = []
         self.narrative_problems: list[str] = []
@@ -347,7 +354,9 @@ class _Run:
             self.trace.log("travel_agent", "escalate", reason, round)
             raise TripQuestError(ERR_NOT_CONVERGED, reason)
         budget = self._budget(draft, set())
-        choice = destination_tradeoff(self.world, preflight, draft, budget.total)
+        choice = destination_tradeoff(
+            self.world, self.scenario, preflight, draft, budget.total
+        )
         draft = draft.model_copy(update={"tradeoffs": [*draft.tradeoffs, *choice]})
         text = f'התוכנית מוכנה: {city_name(self.world, draft.destination)}, {budget.total:,} ש"ח'
         self.trace.log("travel_agent", "approve", text, round)
@@ -375,7 +384,7 @@ class _Run:
                 self.trace.log("travel_agent", "escalate", text, 1)
             raise
         answer, self.narrative_problems = write_narrative(
-            self.client, self.world, self.scenario, preflight, chosen
+            self.client, self.world, self.scenario, preflight, chosen, self.saved_only
         )
         text = f"{reason}. שאלה למארגנ/ת: {answer.question_for_human}"
         self.trace.log("travel_agent", "escalate", text, 1)
@@ -402,13 +411,17 @@ def run_scenario(
     out_dir: str | Path,
     runs_dir: str | Path,
     force: bool = False,
+    saved_only: bool = False,
 ) -> RunResult:
-    """Plans one scenario and writes its two files, or nothing at all (SPEC §7)."""
+    """Plans one scenario and writes its two files, or nothing at all (SPEC §7).
+
+    `saved_only`: every answer must come from the cache, the narrative too (`--demo`, SPEC §4).
+    """
     sid = scenario.scenario_id
     client.new_scenario()
     if not force and is_finished(out_dir, world, scenario):
         return RunResult(sid, skipped=True)
-    run = _Run(client, world, scenario)
+    run = _Run(client, world, scenario, saved_only)
     try:
         plan = run.plan()
     except TripQuestError as exc:

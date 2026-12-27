@@ -1,0 +1,45 @@
+{
+  "destination": "LON",
+  "traveler_ids": ["noa", "dana", "itai", "ran", "yael"],
+  "transport": [
+    {
+      "transport_id": "T-LON-F2",
+      "date": "2027-03-07",
+      "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+    },
+    {
+      "transport_id": "T-LON-R2",
+      "date": "2027-03-11",
+      "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+    }
+  ],
+  "lodging": [
+    {
+      "hotel_id": "H-LON-2",
+      "check_in": "2027-03-07",
+      "check_out": "2027-03-11",
+      "rooms": [
+        {
+          "room_type": "single",
+          "traveler_ids": ["noa"]
+        }
+      ]
+    },
+    {
+      "hotel_id": "H-LON-3",
+      "check_in": "2027-03-07",
+      "check_out": "2027-03-11",
+      "rooms": [
+        {
+          "room_type": "double",
+          "traveler_ids": ["dana", "yael"]
+        },
+        {
+          "room_type": "double",
+          "traveler_ids": ["itai", "ran"]
+        }
+      ]
+    }
+  ],
+  "summary_he": "נבחר היעד לונדון עם טיסות במחיר המוזל כדי לצמצם את החריגה מהתקציב. נועה שובצה בחדר יחיד במלון שקט בנוטינג היל בהתאם לבקשתה, בעוד שאר הקבוצה לנה בלודג' התקציבי בצ'לסי כדי לאפשר נגישות מלאה לדנה ולחסוך בעלויות. החלוקה פיצלה את הקבוצה בין שני מלונות, אך ענתה על צורכי השקט והנגישות."
+}

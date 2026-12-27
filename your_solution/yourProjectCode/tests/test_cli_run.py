@@ -5,10 +5,13 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import socket
+from pathlib import Path
 
 import pytest
 
 from src import cli, errors
+from src.cache import ResponseCache
 from src.llm_client import LLMClient
 from src.orchestrator.travel_agent import RunResult
 from tests.conftest import SCENARIO_DIR
@@ -180,7 +183,7 @@ def test_std_59_exit_code_and_stop_rule_of_every_error(
 ) -> None:
     ran: list[str] = []
 
-    def fake(client, world, scenario, out_dir, runs_dir, force=False):
+    def fake(client, world, scenario, out_dir, runs_dir, force=False, saved_only=False):
         ran.append(scenario.scenario_id)
         if len(ran) == 1:
             return RunResult(
@@ -296,3 +299,159 @@ def test_a_setting_that_is_not_a_number_is_a_configuration_error(
     model = good(scenarios["s1"])
     code, _, err = run(model, "--scenarios", "s1")
     assert (code, model.calls) == (2, []) and "ten minutes" in err
+
+
+# --- `--demo` (STD-64) ---
+
+SDK_GENERATE = LLMClient._sdk_generate
+
+
+@pytest.fixture
+def saved(run, scenarios, monkeypatch, tmp_path) -> Path:
+    """Answers of s1 and s4 as `demo_cache/`, and the files of the run that saved them."""
+    with monkeypatch.context() as patch:
+        patch.delenv("GEMINI_MODEL")
+        budgets, itineraries = _s4(scenarios["s4"])
+        model = Model(
+            [eth(scenarios["s1"]), *budgets],
+            [schedule(days_of(scenarios["s1"], "clean")), *itineraries],
+            [narrative()],
+        )
+        assert run(model, "--scenarios", "s1", "s4")[0] == 0
+    (tmp_path / "runs" / "cache").rename(tmp_path / "demo_cache")
+    monkeypatch.setattr(cli, "DEMO_CACHE", tmp_path / "demo_cache")
+    return tmp_path / "demo_cache"
+
+
+@pytest.fixture
+def demo(monkeypatch, capsys):
+    """The real client with no key: a missing answer reaches the check before the network."""
+
+    def refuse(*_, **__):
+        raise AssertionError("the demo read the settings")
+
+    def _demo(*argv: str) -> tuple[int, str, str]:
+        monkeypatch.setattr(LLMClient, "_sdk_generate", SDK_GENERATE)
+        monkeypatch.setattr(cli, "load_config", refuse)
+        monkeypatch.setenv("LLM_THINKING_LEVEL", "high")
+        code = cli.main(["run", "--demo", *argv])
+        return code, *capsys.readouterr()
+
+    return _demo
+
+
+def _forget(cache: Path, field: str) -> None:
+    """Deletes the saved answers that have this field."""
+    found = [p for p in cache.iterdir() if field in json.loads(p.read_text(encoding="utf-8"))]
+    assert found
+    for path in found:
+        path.unlink()
+
+
+def test_std_64_demo_gives_the_same_files_from_any_folder(
+    saved, demo, monkeypatch, tmp_path
+) -> None:
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    before = sorted(p.name for p in saved.iterdir())
+    for _ in range(2):  # it never skips a finished scenario
+        code, out, _ = demo("--scenarios", "s1", "s4")
+        assert code == 0 and "- request " not in out and "already finished" not in out
+        assert "answers from the cache: 2" in out and "answers from the cache: 7" in out
+    folder = tmp_path / "runs" / "demo"
+    assert sorted(p.name for p in folder.iterdir()) == files(tmp_path)
+    for name in files(tmp_path):
+        assert (folder / name).read_bytes() == (tmp_path / "out" / name).read_bytes()
+    assert sorted(p.name for p in saved.iterdir()) == before
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_std_64_demo_cache_is_next_to_the_code() -> None:
+    project = Path(cli.__file__).resolve().parents[1]
+    assert cli.DEMO_CACHE == project / "demo_cache" and cli.DEMO_CACHE.is_absolute()
+
+
+@pytest.mark.parametrize("worked_before", [False, True])
+@pytest.mark.parametrize(
+    ("field", "sid"), [("question_for_human", "s4"), ("days", "s1"), ("days", "s4")]
+)
+def test_std_64_missing_answer_fails_and_leaves_no_output(
+    saved, demo, tmp_path, caplog, field, sid, worked_before
+) -> None:
+    folder = tmp_path / "runs" / "demo"
+    if worked_before:
+        assert demo("--scenarios", sid)[0] == 0
+        assert sorted(p.name for p in folder.iterdir()) == pair(sid)
+    _forget(saved, field)
+    code, out, err = demo("--scenarios", sid)
+    assert code == 2 and errors.ERR_LLM_API_FATAL in out and "- request " not in out
+    assert "do not match" in err
+    assert "template" not in out + err + caplog.text  # none was used
+    assert not folder.exists() or list(folder.iterdir()) == []
+
+
+@pytest.mark.parametrize("place", ["{0}", "{0}/inside", "../outputs", "../outputs/../outputs"])
+def test_std_64_demo_refuses_the_submitted_folder(
+    saved, demo, monkeypatch, tmp_path, place
+) -> None:
+    submitted, project = tmp_path / "outputs", tmp_path / "project"
+    submitted.mkdir()
+    project.mkdir()
+    (submitted / "trip_plan_s1.json").write_text("submitted", encoding="utf-8")
+    monkeypatch.setattr(cli, "OUTPUTS_DIR", submitted)
+    monkeypatch.chdir(project)
+    code, out, err = demo("--scenarios", "s1", "--out", place.format(submitted))
+    assert code == 2 and "===" not in out and "--demo" in err
+    assert [p.name for p in submitted.iterdir()] == ["trip_plan_s1.json"]
+    assert (submitted / "trip_plan_s1.json").read_text(encoding="utf-8") == "submitted"
+
+
+@pytest.mark.parametrize(
+    ("argv", "reason"),
+    [(("s1", "--no-cache"), "--no-cache"), (("s1", "nowhere"), "unknown scenarios: nowhere")],
+)
+def test_std_64_a_refused_demo_removes_nothing(saved, demo, tmp_path, argv, reason) -> None:
+    assert demo("--scenarios", "s1")[0] == 0
+    folder = tmp_path / "runs" / "demo"
+    before = {p.name: p.read_bytes() for p in folder.iterdir()}
+    code, out, err = demo("--scenarios", *argv)
+    assert code == 2 and "===" not in out and reason in err
+    assert {p.name: p.read_bytes() for p in folder.iterdir()} == before
+    assert sorted(before) == pair("s1")
+
+
+def test_std_64_the_real_saved_answers_give_the_submitted_outputs(
+    demo, monkeypatch, tmp_path
+) -> None:
+    """The real `demo_cache/`: enough for all four scenarios, and with no file left unused."""
+
+    def no_network(*_, **__):
+        raise AssertionError("the demo tried to use the network")
+
+    for name in ("connect", "connect_ex", "sendto"):
+        monkeypatch.setattr(socket.socket, name, no_network)
+    for name in ("create_connection", "getaddrinfo"):
+        monkeypatch.setattr(socket, name, no_network)
+    used: set[str] = set()
+    read = ResponseCache.get
+
+    def get(cache: ResponseCache, key: str) -> str | None:
+        answer = read(cache, key)
+        if answer is not None:
+            used.add(f"{key}.json")
+        return answer
+
+    monkeypatch.setattr(ResponseCache, "get", get)
+    code, out, _ = demo()
+    assert code == 0 and "- request " not in out
+    assert len(used) == 16 and used == {p.name for p in cli.DEMO_CACHE.iterdir()}
+    folder = tmp_path / "runs" / "demo"
+    names = sorted(name for sid in cli.scenario_files() for name in pair(sid))
+    assert len(names) == 8 and sorted(p.name for p in folder.iterdir()) == names
+    for name in names:  # as JSON: git may change the line endings
+        written, submitted = (
+            json.loads((where / name).read_text(encoding="utf-8"))
+            for where in (folder, cli.OUTPUTS_DIR)
+        )
+        assert written == submitted, name

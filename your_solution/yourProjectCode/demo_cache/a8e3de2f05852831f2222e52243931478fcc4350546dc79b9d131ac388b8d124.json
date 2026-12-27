@@ -1,0 +1,104 @@
+{
+  "days": [
+    {
+      "date": "2027-03-07",
+      "items": [
+        {
+          "activity_id": "A-ETH-01",
+          "start": "09:30",
+          "end": "12:30",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-06",
+          "start": "13:00",
+          "end": "14:30",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-08",
+      "items": [
+        {
+          "activity_id": "A-ETH-02",
+          "start": "09:00",
+          "end": "14:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-07",
+          "start": "20:30",
+          "end": "23:30",
+          "traveler_ids": ["dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-09",
+      "items": [
+        {
+          "activity_id": "A-ETH-03",
+          "start": "09:30",
+          "end": "11:30",
+          "traveler_ids": ["noa", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-08",
+          "start": "12:30",
+          "end": "14:30",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-04",
+          "start": "17:00",
+          "end": "19:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-10",
+      "items": [
+        {
+          "activity_id": "A-ETH-05",
+          "start": "12:30",
+          "end": "14:00",
+          "traveler_ids": ["noa", "dana", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-10",
+          "start": "21:00",
+          "end": "23:30",
+          "traveler_ids": ["dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-11",
+      "items": [
+        {
+          "activity_id": "A-ETH-09",
+          "start": "12:00",
+          "end": "13:30",
+          "traveler_ids": ["noa", "dana", "ran", "yael"]
+        }
+      ]
+    }
+  ],
+  "tradeoffs": [
+    {
+      "traveler_id": "noa",
+      "issue": "נועה ביקשה שקט בעוד שאיתי ביקש חיי לילה",
+      "decision": "נועה אינה משתתפת בפעילויות הלילה בבר ובמועדון",
+      "reason": "הקבוצה מתפצלת בשעות הערב כדי לאפשר לאיתי ליהנות מחיי הלילה ולנועה ליהנות משקט"
+    },
+    {
+      "traveler_id": "itai",
+      "issue": "איתי צמחוני ואינו מורשה במסעדות הבשר והדגים",
+      "decision": "איתי אינו משתתף בארוחות במסעדות אלה",
+      "reason": "שמירה על מגבלת התזונה של איתי בהתאם לרשימת המורשים לפעילות"
+    }
+  ],
+  "summary_he": "נבנה מסלול מגוון המשלב טבע, ימי ים, מנוחה וחיי לילה בהתאם לבקשות המטיילים. התבצע פיצול בפעילויות הלילה ובחלק מהמסעדות כדי לכבד את בקשת השקט של נועה והעדפות התזונה של איתי. כל הפעילויות עומדות במגבלות הזמנים והתקציב של חברי הקבוצה."
+}

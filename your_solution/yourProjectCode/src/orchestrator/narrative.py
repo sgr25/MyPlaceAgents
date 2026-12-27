@@ -25,6 +25,7 @@ from src.world import WorldRepository
 
 NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+(?!\d)|\d+")
 YEAR_FIRST = re.compile(r"(?<!\d)(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?!\d)")
+SENTENCE_START = re.compile(r"[.!]\s+")  # not the dots of 20.5.2027
 DAY_FIRST = re.compile(r"(?<!\d)(\d{1,2})[-./](\d{1,2})[-./](\d{4})(?!\d)")
 WAIVED_HE = {
     "abroad_only": 'בלי הדרישה ליעד בחו"ל',
@@ -87,17 +88,25 @@ def _budget_facts(alternative: NarrativeAlternative) -> list[tuple[int, str]]:
     return facts
 
 
+def before_question(text: str, facts: list[str]) -> str:
+    """Puts the facts right before the sentence of the question, so that the question stays last."""
+    starts = [found.end() for found in SENTENCE_START.finditer(text, 0, text.find("?"))]
+    start = starts[-1] if starts else 0
+    return text[:start] + "".join(f"{fact} " for fact in facts) + text[start:]
+
+
 def _with_budget_facts(question: str, alternatives: list[NarrativeAlternative]) -> str:
     """STD-41: adds what the model left out."""
     written = _numbers(question)
+    added = []
     for alternative in alternatives:
         if "budget" not in alternative.relaxes:
             continue
         missing = [text for number, text in _budget_facts(alternative) if number not in written]
         if missing:
             title = f"חלופה {alternative.number} ({alternative.destination_name})"
-            question += f" {title}: {', '.join(missing)}."
-    return question
+            added.append(f"{title}: {', '.join(missing)}.")
+    return before_question(question, added)
 
 
 def passport_facts(
@@ -132,17 +141,19 @@ def _with_passport_facts(
     chosen: list[tuple[set[str], PlanDraft]],
 ) -> str:
     """STD-41: whose passport the organizer is asked to ignore, and by how much."""
+    added: list[str] = []
     for alternative, (relax, draft) in zip(alternatives, chosen, strict=True):
         if "passport" not in relax:
             continue
-        facts = passport_facts(world, scenario, draft.destination, draft.traveler_ids, question)
+        written = " ".join([question, *added])
+        facts = passport_facts(world, scenario, draft.destination, draft.traveler_ids, written)
         if facts:
             title = f"חלופה {alternative.number} ({alternative.destination_name})"
-            question += f" {title}: {', '.join(facts)}."
-    return question
+            added.append(f"{title}: {', '.join(facts)}.")
+    return before_question(question, added)
 
 
-def _with_blocked_facts(
+def with_blocked_facts(
     world: WorldRepository, scenario: Scenario, found: DestinationFeasibility, line: str
 ) -> str:
     """STD-53: the numbers behind the block. Pre-flight has none for BUDGET_PERSONAL."""
@@ -187,8 +198,12 @@ def write_narrative(
     scenario: Scenario,
     preflight: list[DestinationFeasibility],
     chosen: list[tuple[set[str], PlanDraft]],
+    saved_only: bool = False,
 ) -> tuple[TravelAgentNarrative, list[str]]:
-    """(narrative, why a template replaced the answer or a line of it - empty if none did)."""
+    """(narrative, why a template replaced the answer or a line of it - empty if none did).
+
+    `saved_only`: a call that failed is an error and not a reason for a template.
+    """
     seen = build_narrative_input(world, scenario, preflight, chosen)
     try:
         answer = run_agent(
@@ -196,6 +211,8 @@ def write_narrative(
         )
         problems = check_narrative(seen, answer)
     except TripQuestError as exc:
+        if saved_only:
+            raise
         problems = [exc.code]
     if problems:
         log.warning("narrative template used: %s", "; ".join(problems))
@@ -212,7 +229,7 @@ def write_narrative(
             problems.append(f"only the line of {destination.name}: it did not name its destination")
             log.warning("narrative template used for %s", problems[-1])
             line = _blocked_template(destination)
-        lines.append(_with_blocked_facts(world, scenario, found, line))
+        lines.append(with_blocked_facts(world, scenario, found, line))
     question = _with_budget_facts(answer.question_for_human, seen.alternatives)
     question = _with_passport_facts(world, scenario, question, seen.alternatives, chosen)
     update = {"violated_constraints": lines, "question_for_human": question}

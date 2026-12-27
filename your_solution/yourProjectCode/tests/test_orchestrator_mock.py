@@ -164,7 +164,7 @@ ROUND_1 = [("budget", "propose", 1), ("itinerary", "propose", 1), ("compliance",
 
 
 def without_destination_entry(plan: dict) -> list[dict]:
-    """The other tradeoffs of a feasible plan that had a choice of destinations (SPEC §6)."""
+    """The other tradeoffs of a feasible plan; the last one is about the destination (SPEC §6)."""
     *others, last = plan["tradeoffs"]
     assert "traveler_id" not in last and "יעד" in last["issue"]
     return others
@@ -332,8 +332,7 @@ def test_std_43_day_empty_for_lack_of_money_is_named_and_does_not_block(
     assert events(result) == [*ROUND_1[:2], *approved(1)]
     [approve] = summaries(result, "compliance", "approve")
     assert "2027-03-10" in approve and poor.name in approve
-    # The cap also blocks London, so there was no choice of destination to explain.
-    [tradeoff] = result.plan["tradeoffs"]
+    [tradeoff] = without_destination_entry(result.plan)
     assert tradeoff["traveler_id"] == poor.id
 
 
@@ -461,7 +460,8 @@ def test_s2_saturday_mistake_is_fixed_and_passes_the_official_validator(run, sce
     [veto] = summaries(result, "compliance", "veto")
     assert "A-ETH-08" in veto and "2027-03-13" in veto
     assert result.plan["budget"]["total"] == 14015
-    assert "tradeoffs" not in result.plan or result.plan["tradeoffs"] == []
+    assert without_destination_entry(result.plan) == []
+    assert "רק יעד אחד אפשרי" in result.plan["tradeoffs"][-1]["issue"]
 
 
 # --- the logistics gate and the kept schedule (STD-56, 58) ---
@@ -595,7 +595,8 @@ def test_std_18_three_alternatives_and_one_escalation(run, scenarios) -> None:
     assert alternatives[0]["documents"] == []
     assert alternatives[2]["traveler_ids"] == traveler_ids(scenario)
     assert alternatives[2]["budget"]["total"] <= scenario.group_budget_ils
-    assert all("יעד אפשרי" not in t["issue"] for a in alternatives for t in a["tradeoffs"])
+    for word in ("יעד אפשרי", "יעד אחד אפשרי"):
+        assert all(word not in t["issue"] for a in alternatives for t in a["tradeoffs"])
     first, second, third = summaries(result, "compliance", "approve")
     assert "חלופה 1" in first and "חלופה 2" in second and "תקציב" in second
     assert "חלופה 3" in third and "דרכון" in third

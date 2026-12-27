@@ -1,0 +1,116 @@
+{
+  "days": [
+    {
+      "date": "2027-03-21",
+      "items": [
+        {
+          "activity_id": "A-ETH-01",
+          "start": "09:30",
+          "end": "12:30",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-06",
+          "start": "13:00",
+          "end": "14:30",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-22",
+      "items": [
+        {
+          "activity_id": "A-ETH-02",
+          "start": "09:00",
+          "end": "14:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-04",
+          "start": "17:00",
+          "end": "19:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-07",
+          "start": "20:30",
+          "end": "23:30",
+          "traveler_ids": ["dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-23",
+      "items": [
+        {
+          "activity_id": "A-ETH-03",
+          "start": "09:30",
+          "end": "11:30",
+          "traveler_ids": ["noa", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-08",
+          "start": "13:00",
+          "end": "15:00",
+          "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-10",
+          "start": "21:00",
+          "end": "23:30",
+          "traveler_ids": ["dana", "itai", "ran", "yael"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-24",
+      "items": [
+        {
+          "activity_id": "A-ETH-05",
+          "start": "12:30",
+          "end": "14:00",
+          "traveler_ids": ["noa", "dana", "ran", "yael"]
+        },
+        {
+          "activity_id": "A-ETH-06",
+          "start": "12:30",
+          "end": "14:00",
+          "traveler_ids": ["itai"]
+        }
+      ]
+    },
+    {
+      "date": "2027-03-25",
+      "items": [
+        {
+          "activity_id": "A-ETH-08",
+          "start": "11:00",
+          "end": "13:00",
+          "traveler_ids": ["dana"]
+        },
+        {
+          "activity_id": "A-ETH-03",
+          "start": "11:00",
+          "end": "13:00",
+          "traveler_ids": ["noa", "itai", "ran", "yael"]
+        }
+      ]
+    }
+  ],
+  "tradeoffs": [
+    {
+      "traveler_id": "noa",
+      "issue": "נועה ביקשה שקט בעוד שאיתי ביקש חיי לילה.",
+      "decision": "נועה אינה משתתפת בפעילויות הלילה בברים ובמועדונים, בעוד שאר הקבוצה יוצאת לבלות.",
+      "reason": "הפרדה זו מאפשרת לאיתי ליהנות מחיי הלילה המבוקשים מבלי להפר את בקשתה של נועה לשקט."
+    },
+    {
+      "traveler_id": "itai",
+      "issue": "איתי צמחוני ואינו מורשה להשתתף במסעדת הדגים שבה סועדים שאר המטיילים.",
+      "decision": "איתי אוכל במסעדה הצמחונית 'הפרדס' בזמן שהאחרים אוכלים במסעדת הדגים.",
+      "reason": "התאמת זמני הארוחות מאפשרת לכל חברי הקבוצה ליהנות מארוחת צהריים בהתאם להעדפותיהם התזונתיות."
+    }
+  ],
+  "summary_he": "המסלול משלב טבע, אטרקציות ימיות, מנוחה וחיי לילה בהתאמה מלאה לבקשות המטיילים ולמגבלות הזמנים. הקבוצה מתפצלת בערבים כדי לאפשר לאיתי ליהנות מחיי לילה תוך שמירה על השקט שביקשה נועה. כמו כן, שובצו ארוחות התואמות את ההעדפות התזונתיות של כולם."
+}

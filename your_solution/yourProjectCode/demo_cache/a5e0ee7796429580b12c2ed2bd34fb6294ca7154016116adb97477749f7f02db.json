@@ -1,0 +1,38 @@
+{
+  "destination": "ETH",
+  "traveler_ids": ["noa", "dana", "itai", "ran", "yael"],
+  "transport": [
+    {
+      "transport_id": "T-ETH-F1",
+      "date": "2027-03-21",
+      "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+    },
+    {
+      "transport_id": "T-ETH-R2",
+      "date": "2027-03-25",
+      "traveler_ids": ["noa", "dana", "itai", "ran", "yael"]
+    }
+  ],
+  "lodging": [
+    {
+      "hotel_id": "H-ETH-1",
+      "check_in": "2027-03-21",
+      "check_out": "2027-03-25",
+      "rooms": [
+        {
+          "room_type": "single",
+          "traveler_ids": ["noa"]
+        },
+        {
+          "room_type": "double",
+          "traveler_ids": ["dana", "yael"]
+        },
+        {
+          "room_type": "double",
+          "traveler_ids": ["itai", "ran"]
+        }
+      ]
+    }
+  ],
+  "summary_he": "נבחרה אילת בזכות עלויות נוחות המאפשרות לינה במלון 4 כוכבים שקט המתאים לנועה ולנגישות של דנה, תוך השארת תקציב רחב לפעילויות. בחרנו בטיסות הלוך מוקדמת וחזור מאוחרת כדי למקסם את זמן השהות, גם אם במחיר מעט גבוה מהאוטובוס. כל חברי הקבוצה לנים יחד בריזורט 'ים סוף' בחדר יחיד לנועה ושני חדרים זוגיים לשאר."
+}

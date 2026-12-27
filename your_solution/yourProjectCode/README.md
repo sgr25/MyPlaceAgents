@@ -2,14 +2,16 @@
 
 ## איך מריצים
 1. **התקנה** (Python 3.11+), משורש הריפו: `pip install -e "your_solution/yourProjectCode[dev]"`, ואז `cd your_solution/yourProjectCode`.
-2. **בלי מפתח:** `python -m pytest` (404 בדיקות, בלי קריאה למודל).
-3. **מפתח:** `cp .env.example .env`, וממלאים את `GEMINI_API_KEY`. שאר השדות יכולים להישאר ריקים.
-4. **כל הצוות:** `python -m src.cli run --scenarios s2 --out .runs/out`. בלי `--scenarios` רצים כל התרחישים.
+2. **הדגמה, בלי מפתח ובלי רשת:** `python -m src.cli run --demo`. כל הצוות רץ על ארבעת התרחישים מהתשובות השמורות ב-`demo_cache/`, והפלט נכתב ל-`.runs/demo`.
+3. **בדיקות, בלי מפתח:** `python -m pytest` (426 בדיקות, בלי קריאה למודל).
+4. **מפתח, להרצה חיה:** `cp .env.example .env`, וממלאים את `GEMINI_API_KEY`. שאר השדות יכולים להישאר ריקים.
+5. **כל הצוות, חי:** `python -m src.cli run --scenarios s2 --out .runs/out`. בלי `--scenarios` רצים כל התרחישים.
 
 ## פרטים על `run`
 - **בלי `--out`** הפלט נכתב ל-`your_solution/outputs/`. שם ארבעת התרחישים כבר גמורים, ולכן `run` ידלג עליהם. `--force` מריץ אותם שוב וכותב מעל הקבצים שהוגשו.
-- **המפתח נדרש תמיד,** גם כשכל התרחישים גמורים. בלעדיו: `ERR_CONFIG_MISSING_KEY`, קוד 2.
-- **המטמון** (`.runs/cache`) לא ב-git. לכן הרצה מחדש בעותק נקי קוראת למודל. ריצה שנקטעה ממשיכה מהתשובות שנשמרו, ו-`--no-cache` מבקש תשובות חדשות.
+- **`--demo`** מתכנן מחדש בכל פעם, ולא כותב ל-`your_solution/outputs/`. אם פרומפט, קלט או סכמה השתנו, התשובות השמורות כבר לא מתאימות, והוא נעצר בקוד 2.
+- **בלי `--demo` המפתח נדרש תמיד,** גם כשכל התרחישים גמורים. בלעדיו: `ERR_CONFIG_MISSING_KEY`, קוד 2.
+- **המטמון של ההרצה החיה** (`.runs/cache`) לא ב-git, והיא לא קוראת מ-`demo_cache/`. לכן הרצה חיה בעותק נקי קוראת למודל. ריצה שנקטעה ממשיכה מהתשובות שנשמרו, ו-`--no-cache` מבקש תשובות חדשות.
 - **קודי יציאה:** 0 תקין, 1 צריך לבדוק למה אין תוצאה, 2 לתקן הגדרה או לחכות ולהריץ שוב.
 
 ## סוכן בודד
@@ -34,6 +36,7 @@ python -m src.cli agent --name compliance --input ../stage3-agents/compliance/te
 | `src/tools/` | חישוב עלות, כללים, איכות ובניית הקלט לסוכנים |
 | `src/orchestrator/` | סוכן הנסיעות: סבבים, פסילות, חלופות, יומן, בדיקה אחרונה וניסוח |
 | `prompts/` | הפרומפטים |
+| `demo_cache/` | 16 תשובות המודל שמאחורי הפלט שהוגש, ל-`run --demo` |
 | `specs/` | המפרט, התכנון והמשימות |
 | `docs/` | ההכרעות: [שלב 2](docs/stage2-debate/decisions.md), [שלב 3](docs/stage3-debate/decisions.md), [שלב 4](docs/stage4-debate/decisions.md) |
 | [`AGENTS.md`](AGENTS.md) | כללי העבודה שלפיהם נכתב הקוד |

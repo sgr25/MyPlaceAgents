@@ -1,0 +1,64 @@
+{
+  "destination": "ATH",
+  "traveler_ids": [
+    "noa",
+    "dana",
+    "itai",
+    "ran",
+    "yael"
+  ],
+  "transport": [
+    {
+      "transport_id": "T-ATH-F1",
+      "date": "2027-03-07",
+      "traveler_ids": [
+        "noa",
+        "dana",
+        "itai",
+        "ran",
+        "yael"
+      ]
+    },
+    {
+      "transport_id": "T-ATH-R2",
+      "date": "2027-03-11",
+      "traveler_ids": [
+        "noa",
+        "dana",
+        "itai",
+        "ran",
+        "yael"
+      ]
+    }
+  ],
+  "lodging": [
+    {
+      "hotel_id": "H-ATH-2",
+      "check_in": "2027-03-07",
+      "check_out": "2027-03-11",
+      "rooms": [
+        {
+          "room_type": "single",
+          "traveler_ids": [
+            "dana"
+          ]
+        },
+        {
+          "room_type": "double",
+          "traveler_ids": [
+            "noa",
+            "yael"
+          ]
+        },
+        {
+          "room_type": "double",
+          "traveler_ids": [
+            "itai",
+            "ran"
+          ]
+        }
+      ]
+    }
+  ],
+  "summary_he": "נבחרה אתונה כיעד היחיד האפשרי, עם טיסות בשעות נוחות המאפשרות זמן פעילות בימים הראשון והאחרון. כל הקבוצה שוכנה יחד במלון מטרופוליס הכולל מעלית כנדרש עבור דנה, תוך חלוקה לחדר יחיד ושני חדרים זוגיים. ויתרנו על מלון שקט כיוון שאין כזה ביעד, אך שמרנו על מסגרת התקציב של כולם."
+}
