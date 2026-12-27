@@ -30,6 +30,14 @@ def add_months(value: date, months: int) -> date:
     return date(year, month, min(value.day, calendar.monthrange(year, month)[1]))
 
 
+def passport_required_until(rule: dict | None, trip_end: date) -> date | None:
+    """The day until which a passport must be valid. None: the destination has no such rule."""
+    kind = rule["type"] if rule else None
+    if kind == "schengen":
+        return add_months(trip_end, int(rule["min_validity_months_after_departure"]))
+    return trip_end if kind == "valid_through_stay" else None
+
+
 def _blocker(code: str, message: str, offending: list[str], target: str = "budget") -> ViolationDetail:
     return ViolationDetail(
         code=code,  # type: ignore[arg-type]
@@ -235,27 +243,17 @@ def preflight_check(
             )
 
         passport_rule = dest.get("passport")
-        if passport_rule and "passport" not in relax:
+        required = passport_required_until(passport_rule, end)
+        if required and "passport" not in relax:
             for traveler in travelers:
-                expires = _d(traveler.passport_expires)
-                if passport_rule["type"] == "schengen":
-                    need = add_months(end, int(passport_rule["min_validity_months_after_departure"]))
-                    if expires < need:
-                        blockers.append(
-                            _blocker(
-                                "PASSPORT",
-                                f"הדרכון של {traveler.name} אינו בתוקף הנדרש ליעד {destination}",
-                                [traveler.id, destination],
-                            )
-                        )
-                elif passport_rule["type"] == "valid_through_stay" and expires < end:
-                    blockers.append(
-                        _blocker(
-                            "PASSPORT",
-                            f"הדרכון של {traveler.name} פג לפני סוף הטיול",
-                            [traveler.id, destination],
-                        )
-                    )
+                if _d(traveler.passport_expires) >= required:
+                    continue
+                message = (
+                    f"הדרכון של {traveler.name} אינו בתוקף הנדרש ליעד {destination}"
+                    if passport_rule["type"] == "schengen"
+                    else f"הדרכון של {traveler.name} פג לפני סוף הטיול"
+                )
+                blockers.append(_blocker("PASSPORT", message, [traveler.id, destination]))
 
         min_cost, cost_blockers = _true_min_cost(
             world,

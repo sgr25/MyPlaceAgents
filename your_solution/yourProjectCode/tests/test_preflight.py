@@ -1,6 +1,10 @@
 from __future__ import annotations
 
-from src.tools.preflight import preflight_check
+from datetime import date
+
+import pytest
+
+from src.tools.preflight import passport_required_until, preflight_check
 from src.world import WorldRepository
 
 
@@ -67,3 +71,41 @@ def test_std_40_quiet_minimum_over_budget_is_still_reported(
     tight = scenarios["s1"].model_copy(update={"group_budget_ils": 22184})
     london = _by_dest(preflight_check(world, tight))["LON"]
     assert (london.feasible, london.min_cost_quiet_ils) == (True, 22185)
+
+
+@pytest.mark.parametrize(
+    ("rule", "end", "required"),
+    [
+        ({"type": "schengen", "min_validity_months_after_departure": 3}, "2027-03-11", "2027-06-11"),
+        ({"type": "schengen", "min_validity_months_after_departure": 3}, "2027-11-30", "2028-02-29"),
+        ({"type": "valid_through_stay"}, "2027-03-11", "2027-03-11"),
+        ({"type": "something new"}, "2027-03-11", None),
+        (None, "2027-03-11", None),
+    ],
+)
+def test_passport_required_until(rule, end, required) -> None:
+    found = passport_required_until(rule, date.fromisoformat(end))
+    assert found == (required and date.fromisoformat(required))
+
+
+@pytest.mark.parametrize("city", ["ATH", "LON"])
+def test_the_required_date_is_the_limit_that_preflight_uses(world, scenarios, city) -> None:
+    scenario = scenarios["s1"]
+    rule = world.rules["destinations"][city]["passport"]
+    required = passport_required_until(rule, date.fromisoformat(scenario.trip.end_date))
+
+    def blocked(expires: date) -> list[str]:
+        people = [
+            t.model_copy(update={"passport_expires": expires.isoformat()})
+            for t in scenario.travelers
+        ]
+        found = _by_dest(
+            preflight_check(world, scenario.model_copy(update={"travelers": people}))
+        )[city]
+        return [b.message_he for b in found.blockers if b.code == "PASSPORT"]
+
+    assert blocked(required) == []
+    messages = blocked(date.fromordinal(required.toordinal() - 1))
+    assert len(messages) == len(scenario.travelers)
+    # The messages are in the traces of every scenario, so they hold no date.
+    assert not any(c.isdigit() for c in "".join(messages))

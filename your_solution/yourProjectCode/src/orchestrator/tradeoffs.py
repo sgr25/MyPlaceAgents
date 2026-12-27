@@ -1,6 +1,6 @@
-"""Tradeoffs about steps, diet and split lodging: facts of the catalog, not guesses of a model.
+"""Tradeoffs about steps, diet, split lodging and the destination: facts, not guesses of a model.
 
-The rules are in SPEC §6, "Tradeoffs of hard limits".
+The rules are in SPEC §6, "Tradeoffs of hard limits" and "Destination tradeoff".
 """
 
 from __future__ import annotations
@@ -8,7 +8,15 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from datetime import date
 
-from src.models import ActivityItem, LodgingBooking, PlanDraft, Scenario, TradeoffItem, Traveler
+from src.models import (
+    ActivityItem,
+    DestinationFeasibility,
+    LodgingBooking,
+    PlanDraft,
+    Scenario,
+    TradeoffItem,
+    Traveler,
+)
 from src.tools.compliance_check import WISH_QUIET
 from src.tools.eligibility import breaks_diet, too_many_steps
 from src.world import WorldRepository
@@ -194,3 +202,31 @@ def limit_tradeoffs(
             reason=". ".join(reasons),
         ))
     return entries
+
+
+def destination_tradeoff(
+    world: WorldRepository,
+    preflight: list[DestinationFeasibility],
+    draft: PlanDraft,
+    total_ils: int,
+) -> list[TradeoffItem]:
+    """What was possible and what it costs. Not why the model chose it: that is in the trace."""
+    minimum = {f.destination: f.min_cost_ils for f in preflight if f.feasible}
+    if len(minimum) < 2:
+        return []
+    names = {city: world.rules["destinations"][city]["name"] for city in minimum}
+    chosen = names[draft.destination]
+    others = [names[city] for city in minimum if city != draft.destination]
+    costs = ", ".join(f'{names[city]} {cost:,} ש"ח' for city, cost in minimum.items())
+    reason = (
+        f"עלות המינימום לקבוצה, בלי פעילויות: {costs}. "
+        f'התוכנית המלאה ב{chosen} עולה {total_ils:,} ש"ח'
+    )
+    dearer = [names[city] for city, cost in minimum.items() if cost > total_ils]
+    if dearer:
+        reason += f", פחות מהמינימום של {', '.join(dearer)}"
+    return [TradeoffItem(
+        issue=f"יש יותר מיעד אפשרי אחד: {', '.join(names.values())}",
+        decision=f"נבחר היעד {chosen}, ולא {', '.join(others)}",
+        reason=reason,
+    )]

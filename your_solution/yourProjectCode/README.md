@@ -2,7 +2,7 @@
 
 ## איך מריצים
 1. **התקנה** (Python 3.11+), משורש הריפו: `pip install -e "your_solution/yourProjectCode[dev]"`, ואז `cd your_solution/yourProjectCode`.
-2. **בלי מפתח:** `python -m pytest`.
+2. **בלי מפתח:** `python -m pytest` (404 בדיקות, בלי קריאה למודל).
 3. **מפתח:** `cp .env.example .env`, וממלאים את `GEMINI_API_KEY`. שאר השדות יכולים להישאר ריקים.
 4. **כל הצוות:** `python -m src.cli run --scenarios s2 --out .runs/out`. בלי `--scenarios` רצים כל התרחישים.
 
@@ -35,5 +35,5 @@ python -m src.cli agent --name compliance --input ../stage3-agents/compliance/te
 | `src/orchestrator/` | סוכן הנסיעות: סבבים, פסילות, חלופות, יומן, בדיקה אחרונה וניסוח |
 | `prompts/` | הפרומפטים |
 | `specs/` | המפרט, התכנון והמשימות |
-| `docs/` | ההכרעות והדיונים: [שלב 2](docs/stage2-debate/decisions.md), [שלב 3](docs/stage3-debate/decisions.md), [שלב 4](docs/stage4-debate/decisions.md) |
+| `docs/` | ההכרעות: [שלב 2](docs/stage2-debate/decisions.md), [שלב 3](docs/stage3-debate/decisions.md), [שלב 4](docs/stage4-debate/decisions.md) |
 | [`AGENTS.md`](AGENTS.md) | כללי העבודה שלפיהם נכתב הקוד |

@@ -66,3 +66,22 @@ Execute tasks strictly in order. For every logic module, follow **Red -> Green -
   - **Done 2026-12-27.** The local gate passed: 377 tests with `-W error`, `validate.py` exit `0`, a clean clone, the public scan of the files and the git history, and the move of `AGENTS.md`. `stage4-orchestrator` was merged into `main` with `--ff-only` and pushed to `origin` (`868ca37`).
   - **Checked by hand on GitHub in a private window, by the project owner:** the repo is public, the three Mermaid diagrams render, the Hebrew anchor and the links work, and `outputs/` holds 9 files.
   - The repo is closed and ready for the external submission form. The form is a separate step outside the repo and is not recorded here as sent.
+
+## Milestone 6: Fixes After the Review (2026-12-27)
+Reasons: `docs/stage4-debate/decisions.md` §11.
+- [x] **T6.1 — Third Alternative, Exact Numbers & Destination Tradeoff (offline):** [RED] STD-18, STD-31, STD-41, STD-53, STD-57, STD-61 and STD-62 as updated in SPEC §5 -> [GREEN] `alternatives.py`, `narrative.py`, `tradeoffs.py`, `travel_agent.py`, `preflight.py`. No change to a prompt, to `NarrativeInput` or to any other model input, so the saved answers still match. Done when `pytest -W error` and `verify_quotes.py` pass, a replay of `s1`-`s3` with the network blocked changes only the `tradeoffs` of `s1` and `s3`, and a simulated `s4` keeps its first two alternatives and first 10 trace events.
+  - **Done 2026-12-27**, no live call. 404 tests pass with `-W error` and 7/7 quotes are verified. The replay used 2, 3 and 2 saved answers and no request: every trace and the plan of `s2` are identical, and `s1` and `s3` gain one tradeoff each. The simulated `s4` used 5 saved answers and 3 mock calls, kept the first two alternatives and the first 10 trace events, and `validate.py` gave it no error and no warning.
+- [x] **T6.2 — Live Run of `s4`, separate approval:** output under `.runs/`. The 5 saved answers must be replayed before the first request; 3 new calls are expected. At most 5 calls and 3 retries, `LLM_TIMEOUT_SEC=600`. An output whose narrative is the template is not accepted without the approval of the project owner.
+  - **Done 2026-12-27**, in 4 activations, each approved separately. All had the caps 5+3 and a timeout of 600 seconds:
+
+    | Activation | Saved answers used | Requests (answered) | Ended with |
+    |---|---|---|---|
+    | 1 | 5 | 5 (1) | `503` |
+    | 2 | 6 | 4 (1) | `503` |
+    | 3 | 7 | 3 (0) | daily quota |
+    | 4 | 7 | 3 (2) | done |
+
+  - **Result:** 3 alternatives. The third is Athens for all five travelers, relaxes `passport`, 16,640 of 17,000 ILS, approved in round 2 after a veto on 17,640. The first two alternatives and the first 10 trace events are unchanged, the trace has 17 events, and the narrative is the model's, not the template.
+  - **Departures from the plan:** 4 new calls were needed instead of 3, because the first Athens schedule was over the budget. More than one activation was needed, because 10 of the 15 requests got `503` and one got `429`.
+- [x] **T6.3 — Outputs & Dependent Documents, after T6.2:** human reading, `validate.py`, then `trip_plan_s1`, `trip_plan_s3`, `trip_plan_s4` and `trace_s4` in `outputs/`, and the documents that describe them.
+  - **Done 2026-12-27**, no live call. The project owner accepted the output of `s4` as it is, with two weaknesses that break no rule and are listed in `travel-agent.md`: in Athens the traveler with the step limit is alone on 9 and 10 March and has no activity on the departure day, and the passport sentence comes after the question. `trip_plan_s2` and the traces of `s1`-`s3` are unchanged.

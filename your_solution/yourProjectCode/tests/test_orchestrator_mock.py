@@ -163,6 +163,13 @@ def summaries(result, agent: str, action: str) -> list[str]:
 ROUND_1 = [("budget", "propose", 1), ("itinerary", "propose", 1), ("compliance", "veto", 1)]
 
 
+def without_destination_entry(plan: dict) -> list[dict]:
+    """The other tradeoffs of a feasible plan that had a choice of destinations (SPEC §6)."""
+    *others, last = plan["tradeoffs"]
+    assert "traveler_id" not in last and "יעד" in last["issue"]
+    return others
+
+
 def approved(round: int) -> list[tuple[str, str, int]]:
     return [("compliance", "approve", round), ("travel_agent", "approve", round)]
 
@@ -263,7 +270,7 @@ def test_std_26_note_open_in_the_last_round_becomes_a_warning(run, scenarios) ->
 
     assert events(result)[-5:] == [("compliance", "veto", 2), *fixed("itinerary", 3), *approved(3)]
     assert result.plan["status"] == "feasible"
-    [tradeoff] = result.plan["tradeoffs"]
+    [tradeoff] = without_destination_entry(result.plan)
     assert "חיי לילה" in tradeoff["issue"]
     [approve] = summaries(result, "compliance", "approve")
     assert "חיי לילה" in approve
@@ -325,6 +332,7 @@ def test_std_43_day_empty_for_lack_of_money_is_named_and_does_not_block(
     assert events(result) == [*ROUND_1[:2], *approved(1)]
     [approve] = summaries(result, "compliance", "approve")
     assert "2027-03-10" in approve and poor.name in approve
+    # The cap also blocks London, so there was no choice of destination to explain.
     [tradeoff] = result.plan["tradeoffs"]
     assert tradeoff["traveler_id"] == poor.id
 
@@ -334,7 +342,7 @@ def test_general_tradeoff_of_the_model_is_written_without_null(run, scenarios) -
     general = {"issue": "ערב מפוצל", "decision": "חלק יוצאים", "reason": "בחירה"}
     answer = schedule(days_of(scenario, "clean"), tradeoffs=[general])
     result = run(Model([eth(scenario)], [answer]), scenario)
-    assert result.plan["tradeoffs"] == [general]
+    assert without_destination_entry(result.plan) == [general]
 
 
 # --- non-convergence and the empty-plan gate (STD-17, 57) ---
@@ -552,63 +560,103 @@ def narrative(question: str = "מה לבחור?") -> str:
 
 
 def _s4(scenario: Scenario) -> tuple[list, list]:
-    """Valid answers of `budget` and `itinerary` for Eilat and then London."""
+    """Valid answers of `budget` and `itinerary` for Eilat, London and then Athens."""
     london = clean_lon_draft(scenario)
     return (
-        [eth(scenario), logistics(london)],
+        [eth(scenario), logistics(london), logistics(ath_draft(scenario))],
         [
             schedule(days_of(scenario, "clean")),
             schedule([d.model_dump() for d in london.days]),
+            schedule(clean_days(scenario, "ATH")),
         ],
     )
 
 
-def test_std_18_two_alternatives_and_one_escalation(run, scenarios) -> None:
+def _someone_home(world, scenario: Scenario) -> tuple[LogisticsProposal, ItineraryProposal]:
+    """Valid answers for Athens without the traveler whose passport blocks it."""
+    [athens] = [f for f in preflight_check(world, scenario) if f.destination == "ATH"]
+    rest = _without(scenario, athens.blockers[0].offending_ids[0])
+    ids = traveler_ids(rest)
+    rooms = [{"room_type": "double", "traveler_ids": ids[n : n + 2]} for n in (0, 2)]
+    booking = ath_draft(scenario).lodging[0].model_dump() | {"rooms": rooms}
+    return logistics(ath_draft(rest, lodging=[booking])), schedule(clean_days(rest, "ATH"))
+
+
+def test_std_18_three_alternatives_and_one_escalation(run, scenarios) -> None:
     scenario = scenarios["s4"]
     model = Model(*_s4(scenario), [narrative()])
     result = run(model, scenario)
 
     one = [("budget", "propose", 1), ("itinerary", "propose", 1), ("compliance", "approve", 1)]
-    assert events(result) == [*one, *one, ("travel_agent", "escalate", 1)]
+    assert events(result) == [*one, *one, *one, ("travel_agent", "escalate", 1)]
     assert result.plan["status"] == "infeasible"
-    assert [a["relaxes"] for a in result.plan["alternatives"]] == [["abroad_only"], ["budget"]]
-    assert result.plan["alternatives"][0]["documents"] == []
-    first, second = summaries(result, "compliance", "approve")
+    alternatives = result.plan["alternatives"]
+    assert [a["relaxes"] for a in alternatives] == [["abroad_only"], ["budget"], ["passport"]]
+    assert alternatives[0]["documents"] == []
+    assert alternatives[2]["traveler_ids"] == traveler_ids(scenario)
+    assert alternatives[2]["budget"]["total"] <= scenario.group_budget_ils
+    assert all("יעד אפשרי" not in t["issue"] for a in alternatives for t in a["tradeoffs"])
+    first, second, third = summaries(result, "compliance", "approve")
     assert "חלופה 1" in first and "חלופה 2" in second and "תקציב" in second
-    # STD-41: the numbers the model left out were added by code
-    assert "21,305" in result.plan["question_for_human"]
-    assert model.client.logical_calls == 5
+    assert "חלופה 3" in third and "דרכון" in third
+    # STD-41 and STD-53: the numbers the model left out were added by code
+    question = result.plan["question_for_human"]
+    assert "21,305" in question and "20.5.2027" in question and "11.6.2027" in question
+    assert question.count("?") == 1
+    assert "4,305" in result.plan["violated_constraints"][2]
+    assert model.client.logical_calls == 7
 
 
-def test_std_18_dropped_candidate_has_no_number(run, scenarios) -> None:
+def test_std_18_two_are_enough_when_every_other_candidate_is_dropped(run, scenarios) -> None:
     scenario = scenarios["s4"]
-    london = clean_lon_draft(scenario)
-    budget = [
-        eth(scenario, outbound="T-ETH-99"), eth(scenario, outbound="T-ETH-99"),
-        logistics(london), logistics(ath_draft(scenario)),
-    ]
-    itinerary = [
-        schedule([d.model_dump() for d in london.days]), schedule(clean_days(scenario, "ATH")),
-    ]
-    result = run(Model(budget, itinerary, [narrative()]), scenario)
+    budget, itinerary = _s4(scenario)
+    bad = eth(scenario)  # not a destination that the last two candidates open
+    model = Model([*budget[:2], *[bad] * 4], itinerary[:2], [narrative()])
+    result = run(model, scenario)
+    assert [a["relaxes"] for a in result.plan["alternatives"]] == [["abroad_only"], ["budget"]]
+    assert "20.5.2027" not in result.plan["question_for_human"]
+    assert "20.5.2027" in result.plan["violated_constraints"][1]
+
+
+def test_failed_call_in_the_third_alternative_stops_and_a_rerun_continues(
+    run, scenarios, tmp_path
+) -> None:
+    scenario, cache = scenarios["s4"], ResponseCache(tmp_path / "cache")
+    budget, itinerary = _s4(scenario)
+    result = run(Model([*budget[:2], *[DOWN] * 3], itinerary[:2], cache=cache), scenario)
+    assert result.plan is None and result.error_code == "ERR_LLM_API_TRANSIENT"
+
+    again = Model(budget[2:], itinerary[2:], [narrative()], cache=cache)
+    assert len(run(again, scenario).plan["alternatives"]) == 3
+    assert again.order == ["budget", "itinerary", "narrative"] and again.client.cache_hits == 4
+
+
+def test_std_18_dropped_candidate_has_no_number(run, world, scenarios) -> None:
+    scenario = scenarios["s4"]
+    budget, itinerary = _s4(scenario)
+    fourth = _someone_home(world, scenario)
+    bad = [eth(scenario, outbound="T-ETH-99")] * 2
+    result = run(
+        Model([*bad, *budget[1:], fourth[0]], [*itinerary[1:], fourth[1]], [narrative()]), scenario
+    )
 
     relaxed = [a["relaxes"] for a in result.plan["alternatives"]]
-    assert relaxed == [["budget"], ["passport"]]
+    assert relaxed == [["budget"], ["passport"], ["everyone_travels"]]
     dropped = [e for e in result.trace if "יעד בחו" in e["summary"] and "מועמד" in e["summary"]]
     assert [(e["agent"], e["action"], e["round"]) for e in dropped] == [
         ("budget", "propose", 1), ("compliance", "veto", 1),
         *fixed("budget", 2), ("compliance", "veto", 2),
     ]
     numbered = [e for e in result.trace[:-1] if re.search(r"חלופה \d", e["summary"])]
-    assert [(e["agent"], e["action"]) for e in numbered] == [("compliance", "approve")] * 2
-    assert ["חלופה 1" in e["summary"] for e in numbered] == [True, False]
+    assert [(e["agent"], e["action"]) for e in numbered] == [("compliance", "approve")] * 3
+    assert [f"חלופה {n}" in e["summary"] for n, e in enumerate(numbered, 1)] == [True] * 3
 
 
 def test_alternative_returns_to_its_first_attempt_inside_round_2(run, scenarios) -> None:
     scenario = scenarios["s4"]
-    budget, [_, london] = _s4(scenario)
+    budget, [_, *others] = _s4(scenario)
     tries = [schedule(days_of(scenario, kind)) for kind in ("open_wish", "broken")]
-    result = run(Model(budget, [*tries, london], [narrative()]), scenario)
+    result = run(Model(budget, [*tries, *others], [narrative()]), scenario)
 
     assert events(result)[:8] == [
         *ROUND_1, *fixed("itinerary", 2), ("compliance", "veto", 2),
@@ -618,24 +666,17 @@ def test_alternative_returns_to_its_first_attempt_inside_round_2(run, scenarios)
     assert "חיי לילה" in tradeoff["issue"]
 
 
-def test_std_57_empty_alternative_is_vetoed_and_dropped(run, scenarios) -> None:
+def test_std_57_empty_alternative_is_vetoed_and_dropped(run, world, scenarios) -> None:
     scenario = scenarios["s4"]
-    london = clean_lon_draft(scenario)
+    budget, itinerary = _s4(scenario)
+    fourth = _someone_home(world, scenario)
+    empty = [schedule([])] * 2
     result = run(
-        Model(
-            [eth(scenario), logistics(london), logistics(ath_draft(scenario))],
-            [
-                schedule([]), schedule([]),
-                schedule([d.model_dump() for d in london.days]),
-                schedule(clean_days(scenario, "ATH")),
-            ],
-            [narrative()],
-        ),
-        scenario,
+        Model([*budget, fourth[0]], [*empty, *itinerary[1:], fourth[1]], [narrative()]), scenario
     )
     assert events(result)[5] == ("compliance", "veto", 2)
     assert "ריקה" in result.trace[6]["summary"]
-    assert [a["destination"] for a in result.plan["alternatives"]] == ["LON", "ATH"]
+    assert [a["destination"] for a in result.plan["alternatives"]] == ["LON", "ATH", "ATH"]
 
 
 def _athens_only(scenario: Scenario) -> Scenario:
@@ -730,6 +771,8 @@ def test_std_31_42_failed_narrative_still_gives_an_output(run, scenarios, failur
     assert result.narrative_problems == [code]
     assert result.plan["question_for_human"].startswith("נועה")
     assert len(result.plan["violated_constraints"]) == 3
+    question = result.plan["question_for_human"]
+    assert "חלופה 3, אתונה" in question and "11.6.2027" in question and question.count("?") == 1
 
 
 def test_narrative_sees_the_alternatives_in_their_numbers(run, scenarios) -> None:
@@ -737,7 +780,9 @@ def test_narrative_sees_the_alternatives_in_their_numbers(run, scenarios) -> Non
     model = Model(*_s4(scenario), [narrative()])
     run(model, scenario)
     seen = NarrativeInput.model_validate(model.asked("narrative")[0])
-    assert [(a.number, a.destination_name) for a in seen.alternatives] == [(1, "אילת"), (2, "לונדון")]
+    assert [(a.number, a.destination_name) for a in seen.alternatives] == [
+        (1, "אילת"), (2, "לונדון"), (3, "אתונה"),
+    ]
 
 
 # --- failures, resume and cache (STD-28, 30, 42, 60) ---
@@ -865,10 +910,10 @@ def test_std_62_code_replaces_the_wrong_reason_before_the_guard(
     model = Model([eth(scenario)], answers)
     result = run(model, scenario)
 
-    [item] = result.plan["tradeoffs"]
+    [item] = without_destination_entry(result.plan)
     assert item["traveler_id"] == limited
     assert "A-ETH-03" in item["decision"] and "40 מדרגות" in item["decision"]
-    assert guarded[0]["tradeoffs"] == [item]
+    assert guarded[0]["tradeoffs"] == result.plan["tradeoffs"]
     # The model gets its own words back, so no prompt and no cache key changes.
     assert model.asked("itinerary")[1]["previous"]["tradeoffs"][0]["reason"] == WRONG
 
@@ -883,18 +928,25 @@ def test_std_62_every_alternative_is_normalized(run, scenarios, guarded) -> None
                   "A-LON-03"),
     ]
     answers[1].days[0].items.clear()
-    model = Model([eth(scenario), logistics(london)], answers, [narrative()])
+    climb = _excluded(scenario, [day("2027-03-07"), *clean_days(scenario, "ATH")], "A-ATH-01")
+    model = Model(
+        [eth(scenario), logistics(london), logistics(ath_draft(scenario))],
+        [*answers, climb], [narrative()],
+    )
     result = run(model, scenario)
 
-    first, second = result.plan["alternatives"]
+    first, second, third = result.plan["alternatives"]
+    [steps] = [t for t in third["tradeoffs"] if t.get("traveler_id") == limited]
+    assert "A-ATH-01" in steps["decision"] and "מדרגות" in steps["decision"]
     [steps] = first["tradeoffs"]
     assert steps["traveler_id"] == limited and "40 מדרגות" in steps["decision"]
     steps, split = second["tradeoffs"]
     assert steps["traveler_id"] == limited and "60 מדרגות" in steps["decision"]
     assert "traveler_id" not in split and "H-LON-2" in split["decision"]
     assert WRONG not in json.dumps(result.plan, ensure_ascii=False)
-    assert [a["tradeoffs"] for a in guarded[0]["alternatives"]] == [[first["tradeoffs"][0]],
-                                                                   [steps, split]]
+    assert [a["tradeoffs"] for a in guarded[0]["alternatives"]] == [
+        first["tradeoffs"], [steps, split], third["tradeoffs"],
+    ]
 
 
 def test_std_62_open_finding_and_code_entry_both_stay(run, scenarios) -> None:
@@ -908,7 +960,23 @@ def test_std_62_open_finding_and_code_entry_both_stay(run, scenarios) -> None:
     days[3]["items"].append(day("", ("A-ETH-08", "13:30", "15:30", [limited]))["items"][0])
     result = run(Model([eth(scenario)], [schedule(days)] * 3), scenario)
 
-    mine = [t for t in result.plan["tradeoffs"] if t["traveler_id"] == limited]
+    mine = [
+        t for t in without_destination_entry(result.plan) if t["traveler_id"] == limited
+    ]
     assert len(mine) == 2
     assert "A-ETH-08" in mine[0]["issue"]
     assert "A-ETH-03" in mine[1]["decision"] and "A-ETH-08" in mine[1]["decision"]
+
+
+# --- the choice of destination (SPEC §6, "Destination tradeoff") ---
+
+
+def test_destination_entry_is_in_the_plan_and_not_in_the_trace(run, scenarios, guarded) -> None:
+    scenario = scenarios["s1"]
+    result = run(Model([eth(scenario)], [schedule(days_of(scenario, "clean"))]), scenario)
+    [entry] = result.plan["tradeoffs"]
+    text = " ".join(entry.values())
+    for fact in ("אילת", "לונדון", "6,240", "21,305", f"{result.plan['budget']['total']:,}"):
+        assert fact in text, fact
+    assert guarded[0]["tradeoffs"] == [entry]
+    assert "21,305" not in json.dumps(result.trace, ensure_ascii=False)

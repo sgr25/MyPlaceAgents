@@ -122,7 +122,8 @@ def test_summary_of_an_infeasible_scenario(run, scenarios) -> None:
     assert code == 0
     for expected in (
         "status: infeasible", "alternative 1: ETH, relaxes abroad_only, total 14,015 of 17,000",
-        "alternative 2: LON, relaxes budget, total 26,120 of 17,000", "narrative: model",
+        "alternative 2: LON, relaxes budget, total 26,120 of 17,000",
+        "alternative 3: ATH, relaxes passport, total ", "narrative: model",
     ):
         assert expected in out, expected
 

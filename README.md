@@ -3,7 +3,7 @@
 - **מה בנינו:** צוות סוכנים שמתכנן טיול של 5 ימים לחמישה אנשים מתוך קטלוג סגור. מודל השפה מציע, וקוד מחשב כל סכום ובודק כל כלל קשיח.
 - **כלי ומודל:** Python 3.11+, `google-genai` ו-Pydantic, בלי framework של סוכנים. המודל: `gemini-3.8-flash`.
 - **התקנה:** `pip install -e "your_solution/yourProjectCode[dev]"`, ואז `cd your_solution/yourProjectCode`.
-- **הרצה:** `python -m pytest` (בלי מפתח), או `python -m src.cli run --out .runs/out` (דורש `GEMINI_API_KEY`). [הוראות מלאות](your_solution/yourProjectCode/README.md).
+- **הרצה:** `python -m pytest` (404 בדיקות, בלי מפתח), או `python -m src.cli run --out .runs/out` (דורש `GEMINI_API_KEY`). [הוראות מלאות](your_solution/yourProjectCode/README.md).
 
 ## תוצאות
 
@@ -12,7 +12,7 @@
 | s1 | אילת | 18,605 מתוך 38,000 |
 | s2 | אילת, אחרי פסילה אחת ותיקון | 17,035 מתוך 17,500 |
 | s3 | אילת | 18,405 מתוך 30,000 |
-| s4 | אין תוכנית שעומדת בכל האילוצים. הוצעו שתי חלופות: אילת במקום חו"ל, או לונדון בחריגה מהתקציב | 16,305 או 25,110, מול 17,000 |
+| s4 | אין תוכנית שעומדת בכל האילוצים. הוצעו 3 חלופות: אילת במקום חו"ל, לונדון בחריגה מהתקציב, או אתונה בוויתור על כלל הדרכון | 16,305, 25,110 או 16,640, מול 17,000 |
 
 [קובצי הפלט](your_solution/outputs/) עברו את `validate.py`. [מגבלות ופערים שמצאנו](your_solution/stage4-travel-agent/travel-agent.md#מגבלות-ופערים-שמצאנו-בקריאה).
 

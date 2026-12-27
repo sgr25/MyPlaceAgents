@@ -17,6 +17,8 @@ NOT_CONVERGED_HE = "התכנון לא התכנס ב-3 סבבים, אף שנמצ�
 NO_DESTINATION_HE = "אין יעד שעומד בכל האילוצים"
 
 
+TARGET = 3  # with 2, one that fits the budget could stay hidden behind the first two
+MINIMUM = 2  # the official rule
 PERSONAL_BLOCKS = {"PASSPORT", "BUDGET_PERSONAL"}
 
 
@@ -74,12 +76,11 @@ def select_alternatives(
     scenario: Scenario,
     candidates: list[Candidate],
     build: Callable[[Candidate, Chosen], PlanDraft | None],
-    wanted: int = 2,
 ) -> Chosen:
-    """Tries candidates in order until `wanted` distinct drafts pass every gate."""
+    """Tries candidates in order until TARGET distinct drafts pass every gate."""
     chosen: Chosen = []
     for candidate in candidates:
-        if len(chosen) == wanted:
+        if len(chosen) == TARGET:
             break
         relax = candidate.relax
         draft = build(candidate, chosen)
@@ -93,9 +94,9 @@ def select_alternatives(
         if not is_distinct(draft, chosen):
             continue
         chosen.append((relax, draft))
-    if len(chosen) < wanted:
+    if len(chosen) < MINIMUM:
         raise TripQuestError(
-            ERR_ALTERNATIVES_INSUFFICIENT, f"only {len(chosen)} of {wanted} alternatives are valid"
+            ERR_ALTERNATIVES_INSUFFICIENT, f"only {len(chosen)} of {MINIMUM} alternatives are valid"
         )
     return chosen
 

@@ -134,7 +134,7 @@ def _builders(scenario):
     return {
         "abroad_only": lambda: eth_draft(scenario, days=clean_days(scenario, "ETH")),
         "budget": lambda: clean_lon_draft(scenario),
-        "passport": lambda: ath_draft(scenario),
+        "passport": lambda: ath_draft(scenario, days=clean_days(scenario, "ATH")),
     }
 
 
@@ -146,7 +146,7 @@ def _oracle():
     return module, module.World(str(REPO_ROOT / "instructions_and_data" / "data"))
 
 
-def test_alternatives_stop_at_two_and_pass_the_official_validator(world, scenarios) -> None:
+def test_alternatives_stop_at_three_and_pass_the_official_validator(world, scenarios) -> None:
     scenario = scenarios["s4"]
     built: list[str] = []
     builders = _builders(scenario)
@@ -157,11 +157,10 @@ def test_alternatives_stop_at_two_and_pass_the_official_validator(world, scenari
         built.append(key)
         return builders[key]()
 
-    chosen = select_alternatives(
-        world, scenario, [Candidate({k}) for k in ("abroad_only", "budget", "passport")], build
-    )
-    assert [relax for relax, _ in chosen] == [{"abroad_only"}, {"budget"}]
-    assert built == ["abroad_only", "budget"]
+    order = ("abroad_only", "budget", "passport", "everyone_travels")
+    chosen = select_alternatives(world, scenario, [Candidate({k}) for k in order], build)
+    assert [relax for relax, _ in chosen] == [{"abroad_only"}, {"budget"}, {"passport"}]
+    assert built == ["abroad_only", "budget", "passport"]  # the fourth is never built
     validate, oracle_world = _oracle()
     for relax, draft in chosen:
         plan = draft.model_dump(exclude_none=True)
@@ -189,11 +188,24 @@ def test_alternatives_skip_invalid_and_near_identical_drafts(world, scenarios) -
     assert [draft.destination for _, draft in chosen] == ["ETH", "LON"]
 
 
-def test_fewer_than_two_alternatives_is_an_error(world, scenarios) -> None:
+def test_two_alternatives_are_enough_when_the_candidates_run_out(world, scenarios) -> None:
     scenario = scenarios["s4"]
+    builders = _builders(scenario) | {"passport": lambda: None}
+    chosen = select_alternatives(
+        world, scenario, [Candidate({k}) for k in builders],
+        lambda candidate, _: builders[next(iter(candidate.relax))](),
+    )
+    assert [draft.destination for _, draft in chosen] == ["ETH", "LON"]
+
+
+@pytest.mark.parametrize("valid", [0, 1])
+def test_fewer_than_two_alternatives_is_an_error(world, scenarios, valid) -> None:
+    scenario = scenarios["s4"]
+    drafts = iter([clean_lon_draft(scenario)] * valid + [None] * 3)
     with pytest.raises(TripQuestError) as exc:
-        select_alternatives(world, scenario, [Candidate({"budget"})], lambda *_: None)
+        select_alternatives(world, scenario, [Candidate({"budget"})] * 3, lambda *_: next(drafts))
     assert exc.value.code == ERR_ALTERNATIVES_INSUFFICIENT
+    assert f"only {valid} of 2" in exc.value.message
 
 
 def test_non_convergence_is_flagged_for_investigation(world, scenarios) -> None:

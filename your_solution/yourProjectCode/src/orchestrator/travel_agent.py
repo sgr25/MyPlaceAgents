@@ -51,7 +51,7 @@ from src.orchestrator.trace import (
     describe_veto,
     describe_warnings,
 )
-from src.orchestrator.tradeoffs import limit_tradeoffs, model_tradeoffs
+from src.orchestrator.tradeoffs import destination_tradeoff, limit_tradeoffs, model_tradeoffs
 from src.tools.agent_inputs import (
     build_budget_input,
     build_itinerary_input,
@@ -76,7 +76,7 @@ class RunResult:
     plan: dict | None = None  # None: nothing was written to outputs/
     error_code: str | None = None
     message: str = ""
-    narrative_problems: list[str] = field(default_factory=list)  # why the template was used
+    narrative_problems: list[str] = field(default_factory=list)  # why a template was used
     skipped: bool = False  # already finished by an earlier run
     saved: Path | None = None  # the folder under .runs/
 
@@ -347,6 +347,8 @@ class _Run:
             self.trace.log("travel_agent", "escalate", reason, round)
             raise TripQuestError(ERR_NOT_CONVERGED, reason)
         budget = self._budget(draft, set())
+        choice = destination_tradeoff(self.world, preflight, draft, budget.total)
+        draft = draft.model_copy(update={"tradeoffs": [*draft.tradeoffs, *choice]})
         text = f'התוכנית מוכנה: {city_name(self.world, draft.destination)}, {budget.total:,} ש"ח'
         self.trace.log("travel_agent", "approve", text, round)
         return TripPlanOutput(

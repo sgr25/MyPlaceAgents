@@ -10,7 +10,8 @@ import pytest
 
 from src.models import TradeoffItem
 from src.orchestrator import tradeoffs
-from src.orchestrator.tradeoffs import limit_tradeoffs, model_tradeoffs
+from src.orchestrator.tradeoffs import destination_tradeoff, limit_tradeoffs, model_tradeoffs
+from src.tools.preflight import preflight_check
 from tests.helpers import (
     clean_lon_draft,
     day,
@@ -257,3 +258,52 @@ def test_split_on_some_nights_names_them(world, scenarios) -> None:
     draft = eth_draft(scenario).model_copy(update={"lodging": [together, first, second]})
     decision = split_entry(world, scenario, draft).decision
     assert "9.3" in decision and "10.3" in decision and "8.3" not in decision
+
+
+# --- the choice of destination ---
+
+
+def test_destination_entry_states_the_options_and_the_costs(world, scenarios) -> None:
+    scenario = scenarios["s1"]
+    found = preflight_check(world, scenario)
+    [entry] = destination_tradeoff(world, found, eth_draft(scenario), 18605)
+    assert entry.traveler_id is None
+    assert "אילת" in entry.issue and "לונדון" in entry.issue
+    assert "אתונה" not in " ".join((entry.issue, entry.decision, entry.reason))  # blocked
+    assert "נבחר" in entry.decision and entry.decision.index("אילת") < entry.decision.index("לונדון")
+    for cost in ("6,240", "21,305", "18,605"):
+        assert entry.reason.count(cost) == 1, cost
+    assert "פחות מהמינימום של לונדון" in entry.reason
+
+
+@pytest.mark.parametrize("total", [21305, 25000])
+def test_no_claim_of_cheaper_when_it_is_not_true(world, scenarios, total) -> None:
+    scenario = scenarios["s1"]
+    found = preflight_check(world, scenario)
+    [entry] = destination_tradeoff(world, found, eth_draft(scenario), total)
+    assert "פחות" not in entry.reason and f"{total:,}" in entry.reason
+
+
+def test_the_dearer_destination_is_not_called_cheaper(world, scenarios) -> None:
+    scenario = scenarios["s1"]
+    found = preflight_check(world, scenario)
+    [entry] = destination_tradeoff(world, found, clean_lon_draft(scenario), 26120)
+    assert entry.decision.index("לונדון") < entry.decision.index("אילת")
+    assert "פחות" not in entry.reason
+
+
+def test_only_the_dearer_of_two_others_is_named(world, scenarios) -> None:
+    scenario = scenarios["s1"]
+    found = preflight_check(world, scenario, {"passport"})
+    assert [f.feasible for f in found] == [True] * 3
+    [entry] = destination_tradeoff(world, found, eth_draft(scenario), 15000)
+    assert "11,205" in entry.reason
+    claim = entry.reason.split("פחות מהמינימום של")[1]
+    assert "לונדון" in claim and "אתונה" not in claim
+
+
+def test_no_entry_without_a_choice(world, scenarios) -> None:
+    scenario = scenarios["s2"]
+    found = preflight_check(world, scenario)
+    assert [f.destination for f in found if f.feasible] == ["ETH"]
+    assert destination_tradeoff(world, found, eth_draft(scenario), 17035) == []
