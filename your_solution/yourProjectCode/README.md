@@ -3,7 +3,7 @@
 ## איך מריצים
 1. **התקנה** (Python 3.11+), משורש הריפו: `pip install -e "your_solution/yourProjectCode[dev]"`, ואז `cd your_solution/yourProjectCode`.
 2. **הדגמה, בלי מפתח ובלי רשת:** `python -m src.cli run --demo`. כל הצוות רץ על ארבעת התרחישים מהתשובות השמורות ב-`demo_cache/`, והפלט נכתב ל-`.runs/demo`.
-3. **בדיקות, בלי מפתח:** `python -m pytest` (426 בדיקות, בלי קריאה למודל).
+3. **בדיקות, בלי מפתח:** `python -m pytest` (475 בדיקות, בלי קריאה למודל).
 4. **מפתח, להרצה חיה:** `cp .env.example .env`, וממלאים את `GEMINI_API_KEY`. שאר השדות יכולים להישאר ריקים.
 5. **כל הצוות, חי:** `python -m src.cli run --scenarios s2 --out .runs/out`. בלי `--scenarios` רצים כל התרחישים.
 
@@ -23,6 +23,12 @@ python -m src.cli agent --name compliance --input ../stage3-agents/compliance/te
 
 **הבודק הרשמי**, בלי מפתח: `python ../../instructions_and_data/selfValidationTool/validate.py`
 
+## אתר חדר הבקרה
+**[האתר החי](https://sgr25.github.io/MyPlaceAgents/)** מציג את ההרצות שהוגשו צעד אחר צעד: הצעות, פסילות, תיקונים ותוצאה. הוא סטטי, ולא קורא למודל.
+
+- **הפעלה מקומית**, משורש הריפו: `python -m http.server 8000 --directory your_solution/yourProjectCode/web`, ואז פותחים את `http://localhost:8000`. פתיחה ישירה של הקובץ לא תעבוד, כי הדפדפן חוסם את קריאת הנתונים.
+- **ייצוא הנתונים מחדש**, בלי מפתח: `python scripts/export_site_data.py`. הסקריפט בונה את `web/data/site_data.json` מתוך `your_solution/outputs/`, ולא עורכים את הקובץ ידנית.
+
 ## שלב 1
 
 - בדיקת הציטוטים ביומן הכשלים: `python verify_quotes.py`
@@ -37,6 +43,8 @@ python -m src.cli agent --name compliance --input ../stage3-agents/compliance/te
 | `src/orchestrator/` | סוכן הנסיעות: סבבים, פסילות, חלופות, יומן, בדיקה אחרונה וניסוח |
 | `prompts/` | הפרומפטים |
 | `demo_cache/` | 16 תשובות המודל שמאחורי הפלט שהוגש, ל-`run --demo` |
+| `web/` | אתר חדר הבקרה |
+| `scripts/` | ייצוא הנתונים לאתר |
 | `specs/` | המפרט, התכנון והמשימות |
 | `docs/` | ההכרעות: [שלב 2](docs/stage2-debate/decisions.md), [שלב 3](docs/stage3-debate/decisions.md), [שלב 4](docs/stage4-debate/decisions.md) |
 | [`AGENTS.md`](AGENTS.md) | כללי העבודה שלפיהם נכתב הקוד |

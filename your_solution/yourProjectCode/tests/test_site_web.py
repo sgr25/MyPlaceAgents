@@ -1,4 +1,4 @@
-"""STD-66: hygiene of the control room page (SPEC §8). The part about `web/`."""
+"""STD-66: hygiene of the control room page and of its publishing workflow (SPEC §8)."""
 
 from __future__ import annotations
 
@@ -202,3 +202,59 @@ def test_script_holds_no_data(js: str) -> None:
     numbers = {int(n.replace(",", "").replace("_", "")) for n in re.findall(r"\d[\d,_]*", js)}
     assert numbers & amounts == set()
     assert not re.search(r"\d\s*(?:ש\"ח|₪)", js)
+
+
+# --- .github/workflows/pages.yml ---
+
+SITE_PATH = "your_solution/yourProjectCode/web"
+WORKFLOW = ".github/workflows/pages.yml"
+
+
+@pytest.fixture(scope="module")
+def workflow() -> list[str]:
+    """Without comments and empty lines."""
+    lines = (REPO_ROOT / WORKFLOW).read_text(encoding="utf-8").splitlines()
+    return [line.rstrip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
+
+
+def block(lines: list[str], key: str) -> list[str]:
+    """What is nested under the only `key:` in these lines, one level of indentation less."""
+    [start] = [n for n, line in enumerate(lines) if re.fullmatch(rf"(?:- )?{key}:", line)]
+    inside = []
+    for line in lines[start + 1 :]:
+        if not line.startswith("  "):
+            break
+        inside.append(line[2:])
+    return inside
+
+
+def test_workflow_triggers_only_on_the_site_and_itself(workflow: list[str]) -> None:
+    on = block(workflow, "on")
+    assert sorted(line for line in on if not line.startswith(" ")) == ["push:", "workflow_dispatch:"]
+    push = block(on, "push")
+    assert [line for line in push if not line.startswith(" ")] == ["branches: [main]", "paths:"]
+    assert block(push, "paths") == [f"- {SITE_PATH}/**", f"- {WORKFLOW}"]
+
+
+def test_workflow_uploads_only_the_site(workflow: list[str]) -> None:
+    paths = [line.strip() for line in workflow if re.match(r"\s*(?:- )?path:", line)]
+    assert paths == [f"path: {SITE_PATH}"]
+    assert (REPO_ROOT / SITE_PATH / "index.html").is_file()
+
+
+def test_workflow_has_minimal_permissions_and_no_secret(workflow: list[str]) -> None:
+    assert sum("permissions:" in line for line in workflow) == 1
+    assert block(workflow, "permissions") == ["contents: read", "pages: write", "id-token: write"]
+    assert not re.search(r"\bsecrets\b|_KEY\b|\btoken:", "\n".join(workflow).replace("id-token:", ""))
+
+
+def test_workflow_runs_only_official_actions(workflow: list[str]) -> None:
+    used = [line.split("uses:")[1].strip() for line in workflow if "uses:" in line]
+    assert [action.split("@")[0] for action in used] == [
+        "actions/checkout",
+        "actions/configure-pages",
+        "actions/upload-pages-artifact",
+        "actions/deploy-pages",
+    ]
+    assert all(re.fullmatch(r"[\w/-]+@v\d+", action) for action in used)
+    assert not any(re.match(r"\s*(?:- )?run:", line) for line in workflow)
