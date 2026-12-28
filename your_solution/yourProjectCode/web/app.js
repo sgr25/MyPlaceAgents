@@ -43,6 +43,18 @@ const RESULTS = {
   reduced: { icon: "↓", word: "הופחת, לא נפתר" },
   not_solved: { icon: "✕", word: "לא נפתר" },
 };
+const CHANGES = {
+  removed: { icon: "−", word: "הוסרה" },
+  added: { icon: "+", word: "נוספה" },
+  changed: { icon: "↔", word: "השתנתה" },
+};
+// The tabs of a result, in order. The ids are also used in the address (SPEC §8).
+const TABS = {
+  route: "מסלול",
+  budget: "תקציב",
+  tradeoffs: "פשרות ויעדים שנחסמו",
+  changes: "מה השתנה אחרי הפסילה",
+};
 const HUB = "travel_agent";
 // Relaxing this rule leaves a traveler without a valid document, so nothing can be booked yet.
 const DOCUMENT_RULE = "passport";
@@ -50,7 +62,10 @@ const DOCUMENT_RULE = "passport";
 // Reading time of a step while playing, in milliseconds.
 const PLAY = { base: 2200, perCharacter: 22, longest: 9500 };
 
-const state = { site: null, scenario: null, index: 0, timer: null };
+// `traveler` filters the schedules, and `schedules` are the ones on the screen.
+const state = {
+  site: null, scenario: null, index: 0, timer: null, tab: null, traveler: null, schedules: [],
+};
 
 // --- small helpers ---
 
@@ -187,9 +202,11 @@ function renderChallenges() {
     const button = text("button", "scenario", scenario.title_he);
     button.type = "button";
     button.addEventListener("click", () => {
-      if (scenario !== state.scenario) open(scenario);
-      byId("room-title").focus({ preventScroll: true });
-      byId("room").scrollIntoView();
+      if (scenario !== state.scenario) {
+        open(scenario);
+        history.pushState(null, "", `#${scenario.id}`);
+      }
+      goToRoom();
     });
     const cities = plans.map((plan) => cityOf(plan.destination)).join(", ");
     return box("li", "challenge",
@@ -203,6 +220,11 @@ function renderChallenges() {
         box("p", "scenario-tags", status,
           scenario.has_veto && tag("had-veto", "✕", "הייתה פסילה"))));
   }));
+}
+
+function goToRoom() {
+  byId("room-title").focus({ preventScroll: true });
+  byId("room").scrollIntoView();
 }
 
 function markScenario() {
@@ -291,7 +313,8 @@ function showCard(step) {
   card.replaceChildren(
     box("header", "",
       text("p", "step-count", placeOf(step, steps.length)),
-      box("h3", "", text("span", "", agent.name_he), chip(step))),
+      box("h3", "", text("span", "", agent.name_he), chip(step)),
+      text("p", "about", agent.role_he)),
     ...segments,
   );
 }
@@ -386,6 +409,7 @@ function toggle() {
 }
 
 function onKey(event) {
+  if (event.defaultPrevented || event.target.closest("#result")) return;
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
   if (event.key === " ") {
     // On a button or a link the browser already does what the focused element says.
@@ -408,9 +432,12 @@ function panel(title, className, ...children) {
 }
 
 // Rides and check-in of one day, each with the time that places it in the day.
-function renderTravel(plan, iso) {
+function renderTravel(plan, iso, traveler) {
+  const joins = (ids) => !traveler || ids.includes(traveler);
   const { transport, hotels } = state.site.catalog;
-  const rows = plan.transport.filter((booking) => booking.date === iso).map((booking) => {
+  const rides = plan.transport
+    .filter((booking) => booking.date === iso && joins(booking.traveler_ids));
+  const rows = rides.map((booking) => {
     const ride = transport[booking.transport_id];
     const row = box("li", "travel",
       ltr("span", "time", `${ride.depart}–${ride.arrive}`),
@@ -423,7 +450,8 @@ function renderTravel(plan, iso) {
   const arrival = rows.map((entry) => entry.at).sort().pop() ?? "";
   const checkIns = plan.lodging.filter((stay) => stay.check_in === iso).map((stay) => {
     const hotel = hotels[stay.hotel_id];
-    const rooms = stay.rooms.map((room) => `${ROOMS[room.room_type]}: ${namesOf(room.traveler_ids)}`);
+    const rooms = stay.rooms.filter((room) => joins(room.traveler_ids))
+      .map((room) => `${ROOMS[room.room_type]}: ${namesOf(room.traveler_ids)}`);
     const row = box("li", "travel",
       text("span", "time", "לינה"),
       box("div", "",
@@ -435,11 +463,29 @@ function renderTravel(plan, iso) {
   return [...rows, ...checkIns];
 }
 
-function renderActivity(plan, item) {
+function absenceOf(plan, date, item, traveler) {
+  return plan.absences.find((entry) => entry.date === date && entry.activity_id === item.activity_id
+    && entry.start === item.start && entry.traveler_id === traveler);
+}
+
+// Without a reason in the data the line only says who is missing.
+function missingLine(absence, name) {
+  const { reason } = absence;
+  return reason === null ? name : `${name}: ${reason.text_he}`;
+}
+
+function renderActivity(plan, date, item) {
   const activity = state.site.catalog.activities[item.activity_id];
+  const time = ltr("span", "time", `${item.start}–${item.end}`);
+  const { traveler } = state;
+  if (traveler && !item.traveler_ids.includes(traveler)) {
+    return box("li", "activity skipped", time, box("div", "",
+      text("p", "", activity.name),
+      text("p", "missing",
+        missingLine(absenceOf(plan, date, item, traveler), `בלי ${nameOf(traveler)}`))));
+  }
   const missing = plan.traveler_ids.filter((id) => !item.traveler_ids.includes(id));
-  return box("li", "activity",
-    ltr("span", "time", `${item.start}–${item.end}`),
+  return box("li", "activity", time,
     box("div", "",
       box("p", "activity-name",
         text("strong", "", activity.name),
@@ -447,7 +493,10 @@ function renderActivity(plan, item) {
       text("p", "price", `${money(activity.price_pp)} לאדם`),
       activity.notes && text("p", "note", `הערת הקטלוג: ${activity.notes}`),
       text("p", "who", missing.length ? `משתתפים: ${namesOf(item.traveler_ids)}` : "כולם משתתפים"),
-      missing.length > 0 && text("p", "missing", `לא משתתפים: ${namesOf(missing)}`)));
+      missing.length > 0 && box("div", "missing",
+        text("p", "", "לא משתתפים:"),
+        box("ul", "reasons", ...missing.map((id) =>
+          text("li", "", missingLine(absenceOf(plan, date, item, id), nameOf(id))))))));
 }
 
 function renderFree(free) {
@@ -456,15 +505,17 @@ function renderFree(free) {
     text("p", "", "זמן חופשי"));
 }
 
-function daysOf(plan) {
+function scheduleOf(plan) {
+  const { traveler } = state;
   const dates = plan.days.map((entry) => {
     const busy = new Set(entry.items.flatMap((item) => item.traveler_ids));
-    const idle = plan.traveler_ids.filter((id) => !busy.has(id));
+    const idle = plan.traveler_ids
+      .filter((id) => !busy.has(id) && (!traveler || id === traveler));
     return box("li", "day",
       text("h4", "", `${weekday(entry.date)}, ${shortDate(entry.date)}`),
       box("ul", "", ...[
-        ...renderTravel(plan, entry.date),
-        ...entry.items.map((item) => ({ at: item.start, row: renderActivity(plan, item) })),
+        ...renderTravel(plan, entry.date, traveler),
+        ...entry.items.map((item) => ({ at: item.start, row: renderActivity(plan, entry.date, item) })),
         ...plan.free_time.filter((free) => free.date === entry.date)
           .map((free) => ({ at: free.start, row: renderFree(free) })),
       ].sort((a, b) => a.at.localeCompare(b.at)).map((entryRow) => entryRow.row)),
@@ -472,8 +523,38 @@ function daysOf(plan) {
         ? `בלי פעילות ביום הזה: ${namesOf(idle)}`
         : "בלי פעילות ביום הזה לאף אחד"));
   });
-  return box("div", "days", box("ol", "", ...dates),
-    text("p", "free-note", state.site.meta.free_time_note_he));
+  return [box("ol", "", ...dates), text("p", "free-note", state.site.meta.free_time_note_he)];
+}
+
+function daysOf(plan) {
+  const node = box("div", "days", ...scheduleOf(plan));
+  state.schedules.push({ node, plan });
+  return node;
+}
+
+// The schedule of everyone or of one traveler. It changes every schedule on the screen.
+function renderFilter() {
+  const choices = [{ id: null, name: "כולם" }, ...state.scenario.travelers];
+  const buttons = choices.map(({ id, name }) => {
+    const button = text("button", "choice", name);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(id === state.traveler));
+    button.addEventListener("click", () => {
+      state.traveler = id;
+      buttons.forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
+      for (const { node, plan } of state.schedules) {
+        node.replaceChildren(...scheduleOf(plan));
+        // In an alternative the schedule starts closed, and the choice would show nothing.
+        const closed = id && node.closest("details:not([open])");
+        if (closed) closed.open = true;
+      }
+    });
+    return button;
+  });
+  const group = box("div", "filter", text("span", "about", "לוח הימים של:"), ...buttons);
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "סינון לוח הימים לפי מטייל");
+  return group;
 }
 
 function bar(amount, scale, over, mark) {
@@ -550,12 +631,16 @@ function renderBlocked() {
         ...found.reasons_he.map((reason) => text("p", "", reason))))));
 }
 
+function gapsOfPlan() {
+  return state.scenario.known_gaps.filter((gap) => gap.kind === "plan");
+}
+
 function renderGaps() {
   const { known_gaps: gaps } = state.scenario;
   const list = (found) => box("ul", "", ...found.map((gap) => box("li", "",
     gap.step !== null && text("p", "about", `צעד ${gap.step} ביומן`),
     ...gap.text_he.split("\n").map((line) => text("p", "", line)))));
-  const ofPlan = gaps.filter((gap) => gap.kind === "plan");
+  const ofPlan = gapsOfPlan();
   const ofWording = gaps.filter((gap) => gap.kind === "trace");
   return panel("פערים ומגבלות מתועדים", "gaps",
     text("p", "intro", "מה שמצאנו בקריאה אנושית אחרי ההרצה, כפי שכתוב במסמכי ההגשה."),
@@ -563,6 +648,151 @@ function renderGaps() {
     ofWording.length > 0 && box("details", "",
       text("summary", "", `הערות קריאה על נוסח המודל ביומן (${ofWording.length})`),
       list(ofWording)));
+}
+
+// --- what changed after a veto ---
+
+function costRow(name, before, after) {
+  const difference = after - before;
+  const sign = difference > 0 ? "+" : difference < 0 ? "−" : "";
+  const who = text("th", "", name);
+  who.scope = "row";
+  return box("tr", "", who, text("td", "", money(before)), text("td", "", money(after)),
+    box("td", "", ltr("bdi", "", `${sign}${Math.abs(difference).toLocaleString("en-US")}`)));
+}
+
+function costsOf({ before, after }) {
+  const heads = ["", "לפני", "אחרי", "הפרש"].map((name) => {
+    const cell = text(name ? "th" : "td", "", name);
+    if (name) cell.scope = "col";
+    return cell;
+  });
+  const people = before.per_traveler.map((person) => ({
+    person, then: after.per_traveler.find((other) => other.traveler_id === person.traveler_id),
+  })).filter(({ person, then }) => person.cost_ils !== then.cost_ils);
+  return box("table", "costs",
+    box("thead", "", box("tr", "", ...heads)),
+    box("tbody", "",
+      costRow("כל הקבוצה", before.total, after.total),
+      ...people.map(({ person, then }) =>
+        costRow(nameOf(person.traveler_id), person.cost_ils, then.cost_ils))));
+}
+
+// What is left after the correction, only for a limit that the rejected draft exceeded.
+function backInside({ before, after }) {
+  const lines = [];
+  const add = (who, was, now) => {
+    if (was < 0) lines.push(text("p", "", `${who}: ${remaining(was)} לפני, ${remaining(now)} אחרי`));
+  };
+  add("תקציב הקבוצה", before.remaining_group_ils, after.remaining_group_ils);
+  for (const person of before.per_traveler.filter((entry) => entry.cap_ils !== null)) {
+    const then = after.per_traveler.find((other) => other.traveler_id === person.traveler_id);
+    add(`התקרה האישית של ${nameOf(person.traveler_id)}`, person.remaining_ils, then.remaining_ils);
+  }
+  return lines;
+}
+
+function renderChange({ kind, date, activity_id: id, before, after, left, joined }) {
+  const hours = (side) => `${side.start}–${side.end}`;
+  const moved = before && after && hours(before) !== hours(after);
+  return box("li", "change",
+    box("p", "activity-name",
+      box("span", "change-kind", icon(CHANGES[kind].icon), text("span", "", CHANGES[kind].word)),
+      text("strong", "", state.site.catalog.activities[id].name)),
+    box("p", "note", text("span", "", `${weekday(date)}, ${shortDate(date)}, `),
+      ltr("bdi", "", hours(before ?? after)),
+      moved && text("span", "", " ← "), moved && ltr("bdi", "", hours(after))),
+    left.length > 0 && text("p", "", `יצאו: ${namesOf(left)}`),
+    joined.length > 0 && text("p", "", `הצטרפו: ${namesOf(joined)}`));
+}
+
+function changesOf(plan) {
+  return box("div", "revisions", ...plan.revisions.map((revision) => box("div", "revision",
+    text("p", "about", `צעד ${revision.veto_step} ביומן, סבב ${revision.round_before}`),
+    box("div", "", text("h4", "", "למה נפסל"),
+      box("ul", "", ...revision.reasons.map((reason) => text("li", "", reason.text_he)))),
+    box("div", "", text("h4", "", "העלות, לפני התיקון ואחריו"), costsOf(revision),
+      ...backInside(revision)),
+    box("div", "", text("h4", "", "מה השתנה בלוח"),
+      box("ul", "changes", ...revision.changes.map(renderChange)),
+      text("p", "note", revision.logistics_changed
+        ? "השתנו גם היעד, הנוסעים, התחבורה או הלינה."
+        : "היעד, הנוסעים, התחבורה והלינה לא השתנו.")),
+    text("p", "note", "זו השוואה בין שתי טיוטות. היא לא מסבירה למה המודל בחר דווקא בתיקון הזה."))));
+}
+
+// --- the tabs of a result ---
+
+function tabsOf(plan) {
+  return Object.keys(TABS).filter((id) => id !== "changes" || plan.revisions.length > 0);
+}
+
+function tabLabel(id) {
+  const count = gapsOfPlan().length;
+  if (id !== "tradeoffs" || !count) return TABS[id];
+  return `${TABS[id]} (${count === 1 ? "פער אחד" : `${count} פערים`})`;
+}
+
+function showTab(id) {
+  state.tab = id;
+  for (const tab of byId("result").querySelectorAll(".tab")) {
+    const current = tab.dataset.tab === id;
+    tab.setAttribute("aria-selected", String(current));
+    tab.tabIndex = current ? 0 : -1;
+    byId(tab.getAttribute("aria-controls")).hidden = !current;
+  }
+}
+
+function chooseTab(id) {
+  showTab(id);
+  history.replaceState(null, "", `#${state.scenario.id}/${id}`);
+}
+
+// Right to left: the next tab is on the left.
+function onTabKey(event) {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  const tabs = [...event.currentTarget.children];
+  const at = tabs.indexOf(event.target.closest(".tab"));
+  const to = {
+    ArrowLeft: (at + 1) % tabs.length,
+    ArrowRight: (at - 1 + tabs.length) % tabs.length,
+    Home: 0,
+    End: tabs.length - 1,
+  }[event.key];
+  if (to === undefined) return;
+  event.preventDefault();
+  chooseTab(tabs[to].dataset.tab);
+  tabs[to].focus();
+}
+
+function renderTabs(plan) {
+  const contents = {
+    route: () => [renderFilter(), panel("לוח הימים", "", daysOf(plan))],
+    budget: () => [panel("תקציב", "", headlineOf(plan), budgetOf(plan))],
+    tradeoffs: () => [renderGaps(), panel("פשרות", "", tradeoffsOf(plan)), renderBlocked()],
+    changes: () => [panel("מה השתנה אחרי הפסילה", "", changesOf(plan))],
+  };
+  const list = box("div", "tabs");
+  list.setAttribute("role", "tablist");
+  list.setAttribute("aria-label", "חלקי התוצאה");
+  list.addEventListener("keydown", onTabKey);
+  const panels = tabsOf(plan).map((id) => {
+    const tab = text("button", "tab", tabLabel(id));
+    tab.type = "button";
+    tab.id = `tab-${id}`;
+    tab.dataset.tab = id;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", `panel-${id}`);
+    tab.addEventListener("click", () => chooseTab(id));
+    list.append(tab);
+    const content = box("div", "tab-panel", ...contents[id]());
+    content.id = `panel-${id}`;
+    content.tabIndex = 0;
+    content.setAttribute("role", "tabpanel");
+    content.setAttribute("aria-labelledby", tab.id);
+    return content;
+  });
+  return [list, ...panels];
 }
 
 // --- the alternatives of a scenario with no solution ---
@@ -582,6 +812,7 @@ function renderAlternative(plan, position) {
     .find((found) => found.destination === plan.destination);
   const undocumented = plan.relaxes.includes(DOCUMENT_RULE);
   return box("li", undocumented ? "alternative undocumented" : "alternative",
+    photo(state.site.images[plan.destination]),
     box("header", "",
       text("p", "about", `חלופה ${position + 1}`),
       text("h4", "", cityOf(plan.destination)),
@@ -595,7 +826,8 @@ function renderAlternative(plan, position) {
     headlineOf(plan),
     more("לוח הימים", daysOf(plan)),
     more("פירוט התקציב", budgetOf(plan)),
-    more(`פשרות (${plan.tradeoffs.length})`, tradeoffsOf(plan)));
+    more(`פשרות (${plan.tradeoffs.length})`, tradeoffsOf(plan)),
+    plan.revisions.length > 0 && more(TABS.changes, changesOf(plan)));
 }
 
 // --- Stage 1 against the team ---
@@ -632,6 +864,8 @@ function renderComparison() {
 // --- the whole result ---
 
 function renderResult() {
+  state.schedules = [];
+  state.traveler = null;
   const { dates, plans, status, trace_steps: steps } = state.scenario;
   const range = text("span", "", `${shortDate(dates.start)} עד ${shortDate(dates.end)}`);
   let parts;
@@ -640,26 +874,25 @@ function renderResult() {
       box("p", "summary", text("strong", "", "אין יעד שעומד בכל הדרישות"), range),
       renderBlocked(),
       renderQuestion(),
-      panel("החלופות", "alternatives", box("ol", "", ...plans.map(renderAlternative))),
+      panel("החלופות", "alternatives", renderFilter(), box("ol", "", ...plans.map(renderAlternative))),
+      renderGaps(),
     ];
   } else {
     const [plan] = plans;
     parts = [
       box("p", "summary", text("strong", "", cityOf(plan.destination)), range,
         text("span", "", `אושר בסבב ${steps.at(-1).round}`)),
-      panel("לוח הימים", "", daysOf(plan)),
-      panel("תקציב", "", headlineOf(plan), budgetOf(plan)),
-      panel("פשרות", "", tradeoffsOf(plan)),
-      renderBlocked(),
+      ...renderTabs(plan),
     ];
   }
   byId("result").replaceChildren(
-    ...[...parts, renderComparison(), renderGaps()].filter(Boolean));
+    ...[...parts, renderComparison()].filter(Boolean));
 }
 
 // --- start ---
 
-function open(scenario) {
+// Without a tab, or with one that this result does not have, the first one is shown.
+function open(scenario, tab) {
   clearTimeout(state.timer);
   state.timer = null;
   state.scenario = scenario;
@@ -669,19 +902,32 @@ function open(scenario) {
   byId("room-story").textContent = scenario.story_he;
   renderTimeline();
   renderResult();
+  if (scenario.status === "feasible") {
+    const tabs = tabsOf(scenario.plans[0]);
+    showTab(tabs.includes(tab) ? tab : tabs[0]);
+  }
   show(0);
 }
 
+// The address is #<scenario id> or #<scenario id>/<tab>.
+function followAddress() {
+  const [id, tab] = location.hash.slice(1).split("/");
+  const { meta, scenarios } = state.site;
+  const linked = scenarios.find((scenario) => scenario.id === id);
+  open(linked ?? scenarios.find((scenario) => scenario.id === meta.default_scenario_id), tab);
+  return linked && (tab ? byId("result-title") : byId("room"));
+}
+
 async function start() {
+  let target;
   try {
     const response = await fetch(DATA_URL);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     state.site = await response.json();
-    const { meta, scenarios } = state.site;
     renderFrame();
     renderChallenges();
     renderStage();
-    open(scenarios.find((scenario) => scenario.id === meta.default_scenario_id));
+    target = followAddress();
   } catch (error) {
     byId("notice").classList.add("failed");
     byId("notice-detail").textContent = `פרטי השגיאה: ${error.message}`;
@@ -694,6 +940,12 @@ async function start() {
   byId("notice").hidden = true;
   byId("main").hidden = false;
   byId("cta").hidden = false;
+  byId("cta").addEventListener("click", (event) => {
+    event.preventDefault(); // keeps the scenario in the address
+    goToRoom();
+  });
+  target?.scrollIntoView({ behavior: "instant" });
+  window.addEventListener("hashchange", () => followAddress()?.scrollIntoView());
 }
 
 start();

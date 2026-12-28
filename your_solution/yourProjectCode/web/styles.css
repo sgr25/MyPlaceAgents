@@ -210,6 +210,26 @@ kbd { margin-inline-start: 0.6rem; padding: 0.05rem 0.45rem; border: 1px solid #
 
 /* --- result --- */
 .result { margin-block: 2rem; }
+.result > h2 { scroll-margin-top: 1rem; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.9rem; padding-bottom: 0.6rem; border-bottom: 2px solid var(--ink); }
+.tab { min-height: 2.75rem; padding: 0.4rem 1.1rem; border: 1px solid #aab6ca; border-radius: 8px; background: var(--panel); font-weight: 600; }
+.tab:hover { border-color: var(--ink); }
+.tab[aria-selected="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+
+.filter { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.9rem; }
+.choice { min-height: 2.25rem; padding: 0.15rem 0.9rem; border: 1px solid #aab6ca; border-radius: 99px; background: var(--panel); }
+.choice:hover { border-color: var(--ink); }
+.choice[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 700; }
+
+.revisions, .revision { display: grid; gap: 1rem; min-width: 0; }
+.revision h4 { margin-bottom: 0.3rem; }
+.costs { width: min(34rem, 100%); margin-bottom: 0.5rem; border-collapse: collapse; }
+.costs th, .costs td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); text-align: start; font-variant-numeric: tabular-nums; }
+.costs tbody tr:first-child { font-weight: 700; }
+.changes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr)); gap: 0.75rem 2rem; margin-bottom: 0.75rem; }
+.change { padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.change-kind { display: inline-flex; gap: 0.3rem; padding-inline: 0.55rem; border: 1px solid var(--ink); border-radius: 5px; background: var(--page); font-size: 0.85rem; font-weight: 600; }
 .summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.25rem; margin-bottom: 1rem; color: var(--muted); }
 .summary strong { color: var(--ink); font-size: 1.5rem; }
 .panel { margin-bottom: 1rem; padding: 1.1rem 1.25rem; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
@@ -229,6 +249,9 @@ kbd { margin-inline-start: 0.6rem; padding: 0.05rem 0.45rem; border: 1px solid #
 .price, .note, .who, .missing, .idle { font-size: 0.875rem; }
 .price, .note { color: var(--muted); }
 .missing { color: var(--revise); font-weight: 600; }
+.day ul.reasons { display: block; }
+.day ul.reasons > li { display: list-item; margin-inline-start: 1.1rem; list-style: disc; font-weight: 500; }
+.skipped { color: var(--muted); }
 .idle { grid-column: 2; padding: 0.3rem 0.7rem; border-radius: 6px; background: var(--revise-soft); color: var(--revise); font-weight: 600; justify-self: start; }
 
 .headline { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1.1rem; }
@@ -265,6 +288,7 @@ kbd { margin-inline-start: 0.6rem; padding: 0.05rem 0.45rem; border: 1px solid #
 .alternatives > ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 1rem; }
 .alternative { display: grid; gap: 0.75rem; min-width: 0; padding: 1rem; border: 1px solid #aab6ca; border-radius: 12px; }
 .alternative.undocumented { border: 2px dashed var(--veto); }
+.alternative > img { display: block; width: 100%; height: 9rem; border-radius: 8px; object-fit: cover; }
 .alternative header h4 { font-size: 1.35rem; line-height: 1.3; }
 .released { font-weight: 600; }
 .warning { padding: 0.5rem 0.75rem; border: 1px solid var(--veto); border-radius: 8px; background: var(--veto-soft); color: var(--veto); font-weight: 700; }
@@ -327,6 +351,9 @@ kbd { margin-inline-start: 0.6rem; padding: 0.05rem 0.45rem; border: 1px solid #
   .link[data-link][data-flow] .dot { animation-name: run-along; }
   .link[data-link][data-flow="in"] { --from: calc(100% - 10px); --to: 10px; --turn: -45deg; }
   .link[data-link][data-flow="out"] { --from: 10px; --to: calc(100% - 10px); --turn: 135deg; }
+  .tab { flex: 1 1 calc(50% - 0.4rem); padding-inline: 0.6rem; }
+  .costs { font-size: 0.9rem; }
+  .costs th, .costs td { padding-inline: 0.25rem; }
   .controls .play { flex: 1 1 100%; }
   .controls button { flex: 1; }
   .keys { display: none; }

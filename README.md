@@ -5,7 +5,7 @@
 - **כלי ומודל:** Python 3.11+, `google-genai` ו-Pydantic, בלי framework של סוכנים. המודל: `gemini-3.8-flash`.
 - **התקנה:** `pip install -e "your_solution/yourProjectCode[dev]"`, ואז `cd your_solution/yourProjectCode`.
 - **הרצה, בלי מפתח ובלי רשת:** **`python -m src.cli run --demo`** מריץ את כל הצוות על ארבעת התרחישים מתשובות מודל שמורות, וכותב ל-`.runs/demo` את אותן תוצאות שהוגשו.
-- **בדיקות והרצה חיה:** `python -m pytest` (475 בדיקות, בלי מפתח), או `python -m src.cli run --out .runs/out` (דורש `GEMINI_API_KEY`). [הוראות מלאות](your_solution/yourProjectCode/README.md).
+- **בדיקות והרצה חיה:** `python -m pytest` (603 בדיקות, בלי מפתח), או `python -m src.cli run --out .runs/out` (דורש `GEMINI_API_KEY`). [הוראות מלאות](your_solution/yourProjectCode/README.md).
 
 ## תוצאות
 

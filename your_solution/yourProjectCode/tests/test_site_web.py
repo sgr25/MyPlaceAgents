@@ -419,12 +419,82 @@ def test_every_value_in_the_data_has_a_word(js: str) -> None:
         "CATEGORIES": {row["category"] for row in site["catalog"]["activities"].values()},
         "ROOMS": {room["room_type"] for room in rooms},
         "RESULTS": {c["result"] for s in scenarios for c in s["stage1_comparison"]},
+        "CHANGES": {c["kind"] for p in plans for r in p["revisions"] for c in r["changes"]},
         "DIETS": {t["dietary"] for s in scenarios for t in s["travelers"]} - {None},
     }
     for name, values in used.items():
         table = re.search(rf"^const {name} = \{{(.*?)\}};$", js, re.M | re.S)
         assert table, name
         assert values and values <= set(re.findall(r"(\w+):", table[1])), name
+
+
+# --- the result (M8.3) ---
+
+
+def function(js: str, name: str) -> str:
+    """The source of one top-level function."""
+    [body] = re.findall(rf"^(?:async )?function {name}\(.*?^\}}$", js, re.M | re.S)
+    return body
+
+
+def test_every_kind_of_change_has_its_hebrew_word(js: str) -> None:
+    table = re.search(r"^const CHANGES = \{(.*?)\};$", js, re.M | re.S)
+    assert table
+    words = dict(re.findall(r'(\w+): \{ icon: "[^"]+", word: "([^"]+)" \}', table[1]))
+    assert words == {"removed": "הוסרה", "added": "נוספה", "changed": "השתנתה"}
+
+
+def test_tabs_have_the_names_of_the_spec(js: str) -> None:
+    table = re.search(r"^const TABS = \{(.*?)\};$", js, re.M | re.S)
+    assert table
+    assert re.findall(r'(\w+): "([^"]+)"', table[1]) == [
+        ("route", "מסלול"),
+        ("budget", "תקציב"),
+        ("tradeoffs", "פשרות ויעדים שנחסמו"),
+        ("changes", "מה השתנה אחרי הפסילה"),
+    ]
+
+
+def test_tabs_follow_the_aria_pattern(js: str) -> None:
+    for name in ('"tablist"', '"tab"', '"tabpanel"'):
+        assert f'"role", {name}' in js, name
+    for name in ("aria-selected", "aria-controls", "aria-labelledby"):
+        assert f'"{name}"' in js, name
+    keys = function(js, "onTabKey")
+    assert all(key in keys for key in ("ArrowLeft", "ArrowRight", "Home", "End"))
+    assert "event.preventDefault()" in keys
+
+
+def test_keys_inside_the_result_do_not_reach_the_replay(js: str) -> None:
+    keys = function(js, "onKey")
+    guard = re.search(r'if \(.*closest\("#result"\)\) return;', keys)
+    assert guard and guard.start() < keys.index("event.key")
+
+
+def test_a_direct_link_is_read_and_written(js: str) -> None:
+    assert '"hashchange"' in js and "history.pushState" in js and "history.replaceState" in js
+
+
+def test_gaps_of_the_plan_are_open_and_counted(js: str) -> None:
+    gaps = function(js, "renderGaps")
+    assert "list(ofPlan)" in gaps and gaps.index("list(ofPlan)") < gaps.index('"details"')
+    assert "known_gaps" in function(js, "gapsOfPlan") and "gapsOfPlan()" in function(js, "tabLabel")
+
+
+def test_an_absence_without_a_reason_gives_none(js: str) -> None:
+    body = function(js, "absenceOf")
+    assert "plan.absences" in body
+    assert "reason" in function(js, "missingLine") and "null" in function(js, "missingLine")
+
+
+def test_colors_of_the_result(css: str) -> None:
+    rules = css_rules(css)
+    [play] = [d for name, d in rules if name == ".controls .play" and "background" in d]
+    assert (play["background"], play["color"]) == ("var(--ink)", "#fff")
+    [tab] = [d for name, d in rules if name == '.tab[aria-selected="true"]']
+    assert (tab["background"], tab["color"]) == ("var(--ink)", "#fff")
+    kinds = [d for name, d in rules if name.startswith(".change")]
+    assert kinds and not any(re.search(rf"--(?:{'|'.join(ACTION_TOKENS)})", v) for d in kinds for v in d.values())
 
 
 def test_page_and_script_hold_no_data(html: str, js: str) -> None:
