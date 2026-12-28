@@ -4,27 +4,36 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>חדר הבקרה | The Trip Quest</title>
+  <title>PlaceAgents | The Trip Quest</title>
   <meta name="description" content="הקלטה של צוות סוכנים שמתכנן טיול: הצעה, פסילה, תיקון ואישור.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/heebo-subset.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
 </head>
 <body>
-  <header class="top">
-    <div>
-      <p class="brand" dir="ltr">The Trip Quest</p>
-      <h1>חדר הבקרה</h1>
-      <p class="lead">ארבעה סוכנים מתכננים טיול לחמישה אנשים: המודל מציע, והקוד מחשב, בודק ופוסל.</p>
+  <header>
+    <div class="top">
+      <div class="wrap">
+        <p dir="ltr">The Trip Quest</p>
+        <p class="recording" id="recording"></p>
+      </div>
     </div>
-    <div class="top-notes">
-      <p class="recording" id="recording"></p>
-      <p class="credit" id="credit"></p>
+    <div class="hero wrap">
+      <div class="hero-text">
+        <img class="hero-logo" src="images/logo.svg" alt="PlaceAgents" width="1742" height="396">
+        <p class="hero-slogan" dir="ltr">Easy trips for hard constraints</p>
+        <h1>טיולים פשוטים, גם כשהדרישות קשות</h1>
+        <p class="lead">צוות סוכנים מתכנן טיול משותף: המודל מציע, והקוד מחשב, בודק ופוסל. כאן רואים כל הצעה, כל פסילה וכל תיקון.</p>
+        <p><a class="cta" id="cta" href="#room" hidden>לצפייה בצוות בעבודה</a></p>
+        <p class="credit" id="credit"></p>
+      </div>
+      <div class="hero-photo" id="hero-photo"></div>
     </div>
   </header>
 
   <!-- Visible until app.js succeeds, so that it also helps when the browser blocks the script. -->
-  <section class="notice" id="notice">
+  <section class="notice wrap" id="notice">
     <h2>הנתונים לא נטענו</h2>
     <p>אם פתחתם את הקובץ ישירות מהדיסק, הדפדפן חוסם את קריאת הנתונים. הריצו את הפקודה הזאת מתיקיית <code dir="ltr">your_solution/yourProjectCode</code>:</p>
     <pre dir="ltr"><code>python -m http.server 8000 --directory web</code></pre>
@@ -32,14 +41,22 @@
     <p id="notice-detail"></p>
   </section>
 
-  <main id="main" hidden>
-    <nav aria-label="תרחישים">
-      <ul class="scenarios" id="scenarios"></ul>
-    </nav>
+  <main class="wrap" id="main" hidden>
+    <section class="travelers" aria-labelledby="travelers-title">
+      <h2 id="travelers-title">המטיילים, ומה הופך כל אחד לאתגר</h2>
+      <p class="intro" id="travelers-note"></p>
+      <ul class="people-cards" id="travelers"></ul>
+    </section>
 
-    <section class="room" aria-labelledby="room-title">
+    <section class="challenges" aria-labelledby="challenges-title">
+      <h2 id="challenges-title">האתגרים</h2>
+      <p class="intro">בחרו אתגר כדי לראות איך הצוות התמודד איתו.</p>
+      <ul class="scenarios" id="scenarios"></ul>
+    </section>
+
+    <section class="room" id="room" aria-labelledby="room-title">
       <div class="room-head">
-        <h2 id="room-title"></h2>
+        <h2 id="room-title" tabindex="-1"></h2>
         <p id="room-story"></p>
       </div>
 
@@ -65,11 +82,19 @@
       <h2 id="result-title">התוצאה</h2>
       <div id="result"></div>
     </section>
+
+    <section class="photos" aria-labelledby="photos-title">
+      <h2 id="photos-title">קרדיטים לצילומים</h2>
+      <p class="intro">הצילומים להמחשה בלבד. הם לא מראים את המלונות או את הפעילויות שבתוכניות.</p>
+      <ul id="photos"></ul>
+    </section>
   </main>
 
   <footer class="foot">
-    <p id="foot-credit"></p>
-    <p><a id="repo">הקוד, המפרט וקובצי ההגשה ב-GitHub</a></p>
+    <div class="wrap">
+      <p id="foot-credit"></p>
+      <p><a id="repo">הקוד, המפרט וקובצי ההגשה ב-GitHub</a></p>
+    </div>
   </footer>
 </body>
 </html>

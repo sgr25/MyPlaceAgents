@@ -36,6 +36,7 @@ const CATEGORIES = {
   nightlife: "חיי לילה",
   relax: "מנוחה",
 };
+const DIETS = { vegetarian: "אוכל צמחוני" };
 const ROOMS = { single: "חדר יחיד", double: "חדר זוגי" };
 const RESULTS = {
   solved: { icon: "✓", word: "נפתר" },
@@ -98,7 +99,9 @@ function chip(step) {
   return node;
 }
 
-const money = (amount) => `${amount.toLocaleString("en-US")} ש"ח`;
+// A no-break space keeps the currency next to its number.
+const NO_BREAK = "\u00a0";
+const money = (amount) => `${amount.toLocaleString("en-US")}${NO_BREAK}ש"ח`;
 
 function day(iso, options) {
   const format = new Intl.DateTimeFormat("he-IL", { timeZone: "UTC", ...options });
@@ -112,35 +115,100 @@ const nameOf = (id) => state.scenario.travelers.find((person) => person.id === i
 const namesOf = (ids) => ids.map(nameOf).join(", ");
 const cityOf = (id) => state.site.catalog.destinations[id].name;
 
-// --- header and scenario cards ---
+// --- the top of the page ---
+
+function photo(image) {
+  const node = document.createElement("img");
+  node.src = image.file;
+  node.alt = image.alt_he;
+  return node;
+}
 
 function renderFrame() {
-  const { meta, scenarios } = state.site;
+  const { meta, images } = state.site;
   byId("recording").textContent = meta.recording_note_he;
-  byId("credit").textContent = `${meta.copyright} · המודל: ${meta.model}`;
+  byId("credit").textContent = `המודל: ${meta.model}`;
   byId("foot-credit").textContent = meta.copyright;
   byId("repo").href = meta.repo_url;
+  byId("hero-photo").replaceChildren(photo(images.hero));
 
+  const link = (label, address) => {
+    const node = box("a", "", label);
+    node.href = address;
+    return node;
+  };
+  byId("photos").replaceChildren(...Object.values(images).map((image) => box("li", "",
+    text("strong", "", image.alt_he),
+    box("p", "", text("span", "", "צילום: "), ltr("bdi", "", image.author)),
+    box("p", "", link(text("span", "", "דף המקור"), image.source_url), text("span", "", " · רישיון "),
+      link(ltr("bdi", "", image.license), image.license_url)),
+    text("p", "about", `שינויים: ${image.changes_he}`))));
+}
+
+// What the plan has to respect for this traveler, in the scenario on the screen.
+function demandsOf(person) {
+  const barred = state.scenario.blocked_destinations
+    .filter((found) => found.reasons_he.some((reason) => reason.includes(person.name)))
+    .map((found) => cityOf(found.destination));
+  return [
+    person.max_steps !== null && `עד ${person.max_steps} מדרגות`,
+    person.dietary && DIETS[person.dietary],
+    person.personal_budget_ils !== null && `תקרה אישית: ${money(person.personal_budget_ils)}`,
+    person.wishes.length > 0 && `רוצה ${person.wishes.join(" וגם ")}`,
+    barred.length > 0 && `חלק מהסיבה לחסימה של ${barred.join(", ")}`,
+  ].filter(Boolean);
+}
+
+function renderTravelers() {
+  const { title_he: title, travelers } = state.scenario;
+  byId("travelers-note").textContent = `כפי שהוגדרו ב${title}`;
+  byId("travelers").replaceChildren(...travelers.map((person) => {
+    const initial = text("span", "initial", person.name.slice(0, 1));
+    initial.setAttribute("aria-hidden", "true");
+    const expires = day(person.passport_expires, { day: "numeric", month: "numeric", year: "numeric" });
+    return box("li", "", initial, box("div", "",
+      text("h3", "", person.name),
+      box("ul", "", ...demandsOf(person).map((demand) => text("li", "", demand))),
+      text("p", "about", `דרכון בתוקף עד ${expires}`)));
+  }));
+}
+
+function tag(name, symbol, word) {
+  return box("span", name, icon(symbol), text("span", "", word));
+}
+
+function renderChallenges() {
+  const { images, scenarios } = state.site;
   byId("scenarios").replaceChildren(...scenarios.map((scenario) => {
+    const { dates, plans } = scenario;
     const solved = scenario.status === "feasible";
-    const status = box("span", "status",
-      icon(solved ? "✓" : "?"), text("span", "", solved ? "אושר" : "נדרשת החלטת אדם"));
+    const status = tag("status", solved ? "✓" : "?", solved ? "אושר" : "נדרשת החלטת אדם");
     status.dataset.status = scenario.status;
-    const button = box("button", "scenario",
-      text("span", "scenario-title", scenario.title_he),
-      box("span", "scenario-tags", status,
-        scenario.has_veto && text("span", "had-veto", "✕ היה veto")));
+    const button = text("button", "scenario", scenario.title_he);
     button.type = "button";
     button.addEventListener("click", () => {
       if (scenario !== state.scenario) open(scenario);
+      byId("room-title").focus({ preventScroll: true });
+      byId("room").scrollIntoView();
     });
-    return box("li", "", button);
+    const cities = plans.map((plan) => cityOf(plan.destination)).join(", ");
+    return box("li", "challenge",
+      box("div", "pictures", ...plans.map((plan) => photo(images[plan.destination]))),
+      box("div", "challenge-text",
+        text("p", "about", solved ? `היעד שנבחר: ${cities}` : `חלופות: ${cities}`),
+        box("h3", "", button),
+        text("p", "story", scenario.story_he),
+        text("p", "about",
+          `${shortDate(dates.start)} עד ${shortDate(dates.end)} · תקציב ${money(scenario.group_budget_ils)}`),
+        box("p", "scenario-tags", status,
+          scenario.has_veto && tag("had-veto", "✕", "הייתה פסילה"))));
   }));
 }
 
 function markScenario() {
   [...byId("scenarios").querySelectorAll("button")].forEach((button, position) => {
     const current = state.site.scenarios[position] === state.scenario;
+    button.closest(".challenge").classList.toggle("current", current);
     if (current) button.setAttribute("aria-current", "true");
     else button.removeAttribute("aria-current");
   });
@@ -596,6 +664,7 @@ function open(scenario) {
   state.timer = null;
   state.scenario = scenario;
   markScenario();
+  renderTravelers();
   byId("room-title").textContent = scenario.title_he;
   byId("room-story").textContent = scenario.story_he;
   renderTimeline();
@@ -610,6 +679,7 @@ async function start() {
     state.site = await response.json();
     const { meta, scenarios } = state.site;
     renderFrame();
+    renderChallenges();
     renderStage();
     open(scenarios.find((scenario) => scenario.id === meta.default_scenario_id));
   } catch (error) {
@@ -623,6 +693,7 @@ async function start() {
   document.addEventListener("keydown", onKey);
   byId("notice").hidden = true;
   byId("main").hidden = false;
+  byId("cta").hidden = false;
 }
 
 start();

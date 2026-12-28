@@ -52,7 +52,7 @@ def by_id(site) -> dict[str, dict]:
 
 
 def test_top_level_and_the_opening_scenario(site) -> None:
-    assert set(site) == {"meta", "agents", "catalog", "scenarios"}
+    assert set(site) == {"meta", "images", "agents", "catalog", "scenarios"}
     assert [s["id"] for s in site["scenarios"]] == list(SCENARIO_IDS)
     assert site["meta"]["default_scenario_id"] == "s2"
     assert site["meta"]["model"] == "gemini-3.8-flash"
@@ -631,6 +631,109 @@ def test_committed_file_leaks_nothing() -> None:
     assert [name for name, pattern in patterns.items() if re.search(pattern, text)] == []
 
 
+# --- images ---
+
+IMAGE_FIELDS = {
+    "file", "alt_he", "author", "license", "license_url", "source_url", "changes_he",
+}
+IMAGE_LIMIT = 250_000
+WEBP = b"RIFF\x00\x00\x00\x00WEBPVP8 "
+
+
+def test_images_are_the_hero_and_every_destination(site) -> None:
+    images = site["images"]
+    shown = {plan["destination"] for s in site["scenarios"] for plan in s["plans"]}
+    assert shown == {"ETH", "ATH", "LON"}
+    assert set(images) == {"hero"} | shown
+    assert images == read_json(PROJECT / "web" / "images" / "credits.json")
+    for name, image in images.items():
+        assert set(image) == IMAGE_FIELDS, name
+        assert all(isinstance(v, str) and v.strip() for v in image.values()), name
+        assert image["source_url"].startswith("https://"), name
+        assert image["license_url"].startswith("https://"), name
+        assert not re.search(r"\bNC\b|-nc", image["license"] + image["license_url"]), name
+        content = (PROJECT / "web" / image["file"]).read_bytes()
+        assert re.fullmatch(r"images/[a-z]+\.webp", image["file"]), name
+        assert content[:4] == b"RIFF" and content[8:12] == b"WEBP", name
+        assert len(content) <= IMAGE_LIMIT, name
+    files = sorted(p.name for p in (PROJECT / "web" / "images").glob("*.webp"))
+    assert files == sorted(Path(image["file"]).name for image in images.values())
+
+
+@pytest.fixture
+def folder(tmp_path: Path) -> Path:
+    """A made-up `web/` with a photo for the hero and for one destination."""
+    (tmp_path / "images").mkdir()
+    credits = {}
+    for name in ("hero", "ETH"):
+        file = f"images/{name.lower()}.webp"
+        (tmp_path / file).write_bytes(WEBP)
+        credits[name] = {
+            "file": file, "alt_he": "תיאור", "author": "A", "license": "CC0 1.0",
+            "license_url": "https://example.com/l", "source_url": "https://example.com/s",
+            "changes_he": "הוקטן",
+        }
+    (tmp_path / "images" / "credits.json").write_text(json.dumps(credits), encoding="utf-8")
+    return tmp_path
+
+
+def test_good_images_are_copied_as_they_are(folder: Path) -> None:
+    found = exporter().export_images({"ETH"}, folder)
+    assert found == read_json(folder / "images" / "credits.json")
+
+
+@pytest.mark.parametrize("field", sorted(IMAGE_FIELDS))
+@pytest.mark.parametrize("value", [None, "", "  ", 7])
+def test_a_missing_or_empty_image_field_stops(folder: Path, field: str, value) -> None:
+    path = folder / "images" / "credits.json"
+    credits = read_json(path)
+    if value is None:
+        del credits["ETH"][field]
+    else:
+        credits["ETH"][field] = value
+    path.write_text(json.dumps(credits), encoding="utf-8")
+    with pytest.raises(exporter().ExportError, match="image ETH"):
+        exporter().export_images({"ETH"}, folder)
+
+
+@pytest.mark.parametrize("field", ["source_url", "license_url"])
+@pytest.mark.parametrize("value", ["http://example.com", "//example.com", "javascript:x", "a"])
+def test_an_image_address_that_is_not_https_stops(folder: Path, field: str, value: str) -> None:
+    path = folder / "images" / "credits.json"
+    credits = read_json(path)
+    credits["ETH"][field] = value
+    path.write_text(json.dumps(credits), encoding="utf-8")
+    with pytest.raises(exporter().ExportError, match=f"image ETH: {field} is not https"):
+        exporter().export_images({"ETH"}, folder)
+
+
+@pytest.mark.parametrize("kind", ["missing", "heavy", "not webp", "outside", "not in images"])
+def test_a_bad_image_file_stops(folder: Path, kind: str) -> None:
+    path = folder / "images" / "credits.json"
+    credits = read_json(path)
+    photo = folder / "images" / "eth.webp"
+    if kind == "missing":
+        photo.unlink()
+    elif kind == "heavy":
+        photo.write_bytes(WEBP.ljust(IMAGE_LIMIT + 1, b"\x00"))
+    elif kind == "not webp":
+        photo.write_bytes(b"\xff\xd8\xff" + WEBP)
+    else:
+        name = "../eth.webp" if kind == "outside" else "eth.webp"
+        (folder / "images" / name).resolve().write_bytes(WEBP)
+        (folder / name).resolve().write_bytes(WEBP)
+        credits["ETH"]["file"] = f"images/{name}" if kind == "outside" else name
+    path.write_text(json.dumps(credits), encoding="utf-8")
+    with pytest.raises(exporter().ExportError, match="image ETH"):
+        exporter().export_images({"ETH"}, folder)
+
+
+@pytest.mark.parametrize("destinations", [set(), {"ETH", "ATH"}])
+def test_the_images_are_exactly_the_ones_needed(folder: Path, destinations: set) -> None:
+    with pytest.raises(exporter().ExportError, match="credits.json"):
+        exporter().export_images(destinations, folder)
+
+
 # --- the script as a process, on a copy of the repo ---
 
 
@@ -650,6 +753,7 @@ def copy(tmp_path: Path) -> Path:
         "your_solution/yourProjectCode/scripts",
         "your_solution/yourProjectCode/demo_cache",
         "your_solution/yourProjectCode/prompts",
+        "your_solution/yourProjectCode/web/images",
     ):
         shutil.copytree(REPO_ROOT / part, root / part, ignore=skip)
     return root
@@ -707,6 +811,14 @@ def test_script_gives_the_same_file_from_both_directories(copy: Path, site) -> N
             "yourProjectCode/src/orchestrator/trace.py", '"passport": "כלל הדרכון"',
             '"passport": "אחר"', "does not name alternative 3", id="phase label, and src of the copy is the one used",
         ),
+        pytest.param(
+            "yourProjectCode/web/images/credits.json", "images/eth.webp", "images/other.webp",
+            "image ETH", id="image file",
+        ),
+        pytest.param(
+            "yourProjectCode/web/images/credits.json", '"source_url": "https:', '"source_url": "http:',
+            "is not https", id="image address",
+        ),
     ],
 )
 def test_a_missing_source_stops_and_keeps_the_old_file(
@@ -717,7 +829,7 @@ def test_a_missing_source_stops_and_keeps_the_old_file(
     assert old in text
     source.write_text(text.replace(old, new), encoding="utf-8")
     target = copy / "your_solution" / "yourProjectCode" / "web" / "data" / "site_data.json"
-    target.parent.mkdir(parents=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("old", encoding="utf-8")
     done = run_script(copy, copy)
     assert done.returncode != 0
@@ -745,7 +857,7 @@ def test_a_saved_answer_that_does_not_fit_stops_and_keeps_the_old_file(
         saved = answer.read_text(encoding="utf-8")
         answer.write_text(saved.replace(text, "הפרדה אחרת מאפשרת לאיתי"), encoding="utf-8")
     target = project / "web" / "data" / "site_data.json"
-    target.parent.mkdir(parents=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("old", encoding="utf-8")
     done = run_script(copy, copy)
     assert done.returncode != 0

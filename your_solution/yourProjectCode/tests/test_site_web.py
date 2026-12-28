@@ -246,6 +246,157 @@ def test_svg_check_accepts_its_own_gradient() -> None:
     assert svg_problems(f'<svg xmlns="http://www.w3.org/2000/svg">{inside}</svg>') == []
 
 
+# --- brand: logo, font, colors ---
+
+SPEC = WEB.parent / "specs" / "SPEC.md"
+BACKGROUNDS = ("#ffffff", "#f4f6f9")
+ACTION_TOKENS = ("propose", "veto", "revise", "approve", "escalate")
+
+
+def test_the_logo_is_only_paths_and_light(page: Page) -> None:
+    logo = WEB / "images" / "logo.svg"
+    svg = logo.read_text(encoding="utf-8")
+    assert svg_problems(svg) == [] and logo.stat().st_size <= 15_000
+    root = ElementTree.fromstring(svg)
+    tags = {node.tag.split("}")[-1] for node in root.iter()}
+    assert "path" in tags and tags <= {"svg", "defs", "linearGradient", "stop", "g", "path"}
+    assert "Place-IL" not in svg
+    shown = [attrs for tag, attrs in page.tags if tag == "img"]
+    assert [(i["src"], i["alt"]) for i in shown] == [("images/logo.svg", "PlaceAgents")]
+
+
+def test_the_font_is_local_and_has_its_license(css: str) -> None:
+    [face] = re.findall(r"@font-face\s*\{([^}]*)\}", css)
+    [target] = re.findall(r'url\("?([^")]+)"?\)', face)
+    assert target == "fonts/heebo-subset.woff2"
+    assert re.search(r"font-weight:\s*400 700\s*;", face)
+    assert (WEB / target).read_bytes()[:4] == b"wOF2"
+    text = (WEB / "fonts" / "OFL.txt").read_text(encoding="utf-8")
+    assert "SIL OPEN FONT LICENSE Version 1.1" in text and "Heebo" in text
+
+
+def css_rules(css: str) -> list[tuple[str, dict[str, str]]]:
+    """Every selector with its declarations, also inside `@media`."""
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    rules = []
+    for names, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        pairs = [part.split(":", 1) for part in body.split(";") if ":" in part]
+        declared = {key.strip().lower(): value.strip() for key, value in pairs}
+        rules += [(name.strip(), declared) for name in names.split(",")]
+    return rules
+
+
+def contrast(one: str, two: str) -> float:
+    """WCAG 2."""
+
+    def luminance(color: str) -> float:
+        parts = [int(color[n : n + 2], 16) / 255 for n in (1, 3, 5)]
+        linear = [p / 12.92 if p <= 0.04045 else ((p + 0.055) / 1.055) ** 2.4 for p in parts]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    high, low = sorted((luminance(one), luminance(two)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+@pytest.fixture(scope="module")
+def tokens(css: str) -> dict[str, str]:
+    [root] = [declared for name, declared in css_rules(css) if name == ":root"]
+    return {key: value for key, value in root.items() if key.startswith("--")}
+
+
+def test_color_tokens_equal_the_table_of_the_spec(css: str, tokens: dict[str, str]) -> None:
+    rows = re.findall(
+        r"^\s*\| `(--[\w-]+)` \| `(#[0-9a-f]{6})` \|[^|]*\| ([\d.]+) \| ([\d.]+) \|",
+        SPEC.read_text(encoding="utf-8"), re.M,
+    )
+    names = {name for name, *_ in rows}
+    assert names == {
+        "--ink", "--brand-plum", "--accent", "--decor", "--muted",
+        *(f"--{action}" for action in ACTION_TOKENS),
+    }
+    for name, color, *ratios in rows:
+        assert tokens.get(name) == color, name
+        assert len(re.findall(color, css, re.I)) == 1, name  # used only through its token
+        assert len(re.findall(rf"{name}\s*:", css)) == 1, name  # never given another value
+        found = [contrast(color, background) for background in BACKGROUNDS]
+        assert [f"{ratio:.2f}" for ratio in found] == ratios, name
+        assert (min(found) >= 4.5) == (name != "--decor"), name
+
+
+def test_an_action_is_readable_on_its_soft_background(tokens: dict[str, str]) -> None:
+    for action in ACTION_TOKENS:
+        assert contrast(tokens[f"--{action}"], tokens[f"--{action}-soft"]) >= 4.5, action
+
+
+def color_problems(css: str) -> list[str]:
+    """Broken rules of use for the colors (SPEC §8)."""
+    problems = []
+    tone = rf"var\(--(?:tone|{'|'.join(ACTION_TOKENS)})\)"
+    for name, declared in css_rules(css):
+        for key, value in declared.items():
+            where = f"{name} {{ {key}: {value} }}"
+            if "var(--accent)" in value and not (
+                re.match(r"\.cta\b", name)
+                and key in {"background", "background-color", "border-color"}
+                and declared.get("color") == "#fff"
+            ):
+                problems.append(where)
+            if "var(--decor)" in value and not (
+                re.search(r"::(?:before|after)$", name) and declared.get("content") == '""'
+                and key != "color"
+            ):
+                problems.append(where)
+            if "var(--brand-plum)" in value and not re.match(r"\.(?:hero|travelers)\b", name):
+                problems.append(where)
+            if key.startswith("background") and re.search(tone, value) and ".fill" not in name:
+                problems.append(where)
+            if key.startswith("--") and re.search(r"var\(--(?:accent|decor|brand-plum)\)", value):
+                problems.append(where)
+            if "url(" in value and name != "@font-face":
+                problems.append(where)  # a photo behind text
+    return problems
+
+
+def test_every_color_keeps_to_its_place(css: str) -> None:
+    assert color_problems(css) == []
+    used = {name for name in ("accent", "decor", "brand-plum") if f"var(--{name})" in css}
+    assert used == {"accent", "decor", "brand-plum"}
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        ".notice { border-color: var(--accent); }",
+        '[data-action="veto"] { color: var(--accent); }',
+        ".cta { color: var(--accent); }",
+        ".cta { background: var(--accent); color: var(--ink); }",
+        ".status { color: var(--decor); }",
+        ".hero { background: var(--decor); }",
+        ".hero::before { color: var(--decor); content: \"\"; }",
+        ".hero::before { background: var(--decor); content: \"x\"; }",
+        ".stage { background: var(--brand-plum); }",
+        ".result h3 { color: var(--brand-plum); }",
+        "@media (max-width: 9rem) { .status { color: var(--brand-plum); } }",
+        ".chip { background: var(--tone); }",
+        ".hero, .warning { background-color: var(--veto); }",
+        ":root { --tone: var(--accent); }",
+        ".hero { background: url(images/hero.webp); }",
+    ],
+)
+def test_color_check_finds_a_problem(rule: str) -> None:
+    assert color_problems(rule)
+
+
+def test_an_action_tag_is_soft_and_has_a_border(css: str) -> None:
+    [chip] = [declared for name, declared in css_rules(css) if name == ".chip" and "color" in declared]
+    assert (chip["background"], chip["color"]) == ("var(--tone-soft)", "var(--tone)")
+    assert "var(--tone)" in chip["border"]
+
+
+def test_no_text_sits_on_the_hero_photo(html: str) -> None:
+    assert re.search(r'<div class="hero-photo" id="hero-photo"></div>', html)
+
+
 def test_script_and_page_agree_on_ids(page: Page, js: str) -> None:
     ids = [attrs["id"] for _, attrs in page.tags if "id" in attrs]
     assert len(ids) == len(set(ids))
@@ -268,6 +419,7 @@ def test_every_value_in_the_data_has_a_word(js: str) -> None:
         "CATEGORIES": {row["category"] for row in site["catalog"]["activities"].values()},
         "ROOMS": {room["room_type"] for room in rooms},
         "RESULTS": {c["result"] for s in scenarios for c in s["stage1_comparison"]},
+        "DIETS": {t["dietary"] for s in scenarios for t in s["travelers"]} - {None},
     }
     for name, values in used.items():
         table = re.search(rf"^const {name} = \{{(.*?)\}};$", js, re.M | re.S)
@@ -275,8 +427,8 @@ def test_every_value_in_the_data_has_a_word(js: str) -> None:
         assert values and values <= set(re.findall(r"(\w+):", table[1])), name
 
 
-def test_script_holds_no_data(js: str) -> None:
-    """Scenario ids, travelers, catalog items and amounts come only from the JSON."""
+def test_page_and_script_hold_no_data(html: str, js: str) -> None:
+    """Scenario ids, travelers, catalog items, photo credits and amounts come only from the JSON."""
     world = WorldRepository.load()
     words = {*world.rules["destinations"], *world.rules["documents"]}
     words |= {d["name"] for d in world.rules["destinations"].values()}
@@ -292,13 +444,15 @@ def test_script_holds_no_data(js: str) -> None:
             amounts.add(plan["budget"]["total"])
             for person in plan["budget"]["per_traveler"]:
                 amounts |= {person["cost_ils"], person["cap_ils"] or 0}
+    for image in site["images"].values():
+        words |= {image[key] for key in ("file", "author", "source_url", "license_url")}
     amounts.discard(0)
     assert len(words) > 40 and len(amounts) > 20
     pattern = rf"(?<!\w)(?:{'|'.join(map(re.escape, sorted(words, key=len, reverse=True)))})(?!\w)"
-    assert re.findall(pattern, js) == []
+    assert re.findall(pattern, js) == [] and re.findall(pattern, html) == []
     numbers = {int(n.replace(",", "").replace("_", "")) for n in re.findall(r"\d[\d,_]*", js)}
     assert numbers & amounts == set()
-    assert not re.search(r"\d\s*(?:ש\"ח|₪)", js)
+    assert not re.search(r"\d\s*(?:ש\"ח|₪)", js + html)
 
 
 # --- .github/workflows/pages.yml ---

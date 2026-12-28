@@ -48,7 +48,8 @@ STAGE1 = SOLUTION / "stage1-single-agent"
 ROLES = SOLUTION / "stage2-team-design" / "roles.md"
 DEMO_CACHE = PROJECT / "demo_cache"
 TRAVEL_AGENT = SOLUTION / "stage4-travel-agent" / "travel-agent.md"
-TARGET = PROJECT / "web" / "data" / "site_data.json"
+WEB = PROJECT / "web"
+TARGET = WEB / "data" / "site_data.json"
 
 AGENT_KINDS = {
     "travel_agent": "code_llm_narrative",
@@ -66,6 +67,10 @@ FREE_TIME_NOTE = (
     "זמן חופשי: שעתיים ומעלה בלי פעילות לאף אחד, בין פעילויות או אחרי האחרונה. "
     "ארוחות שלא מופיעות בלוח לא תוכננו ולא תומחרו. ארוחות הבוקר כלולות במחיר המלון."
 )
+IMAGE_FIELDS = (
+    "file", "alt_he", "author", "license", "license_url", "source_url", "changes_he",
+)
+IMAGE_LIMIT = 250_000  # bytes
 PLAN_KEYS = (
     "destination", "traveler_ids", "transport", "lodging", "days", "documents", "tradeoffs",
 )
@@ -553,6 +558,27 @@ def export_gaps(steps: dict[str, int]) -> dict[str, list[dict]]:
 Measure = Callable[[WorldRepository, Scenario, PlanDraft, int], int]
 
 
+def export_images(destinations: set[str], web: Path = WEB) -> dict[str, dict]:
+    """The photos of `credits.json`: one for the hero and one for each of these destinations."""
+    images = read_json(web / "images" / "credits.json")
+    wanted = {"hero"} | destinations
+    require(set(images) == wanted, f"credits.json must have exactly {sorted(wanted)}")
+    for name, image in images.items():
+        require(set(image) == set(IMAGE_FIELDS), f"image {name}: the fields are not {IMAGE_FIELDS}")
+        for field, value in image.items():
+            require(isinstance(value, str) and value.strip(), f"image {name}: {field} is empty")
+        for field in ("source_url", "license_url"):
+            require(image[field].startswith("https://"), f"image {name}: {field} is not https")
+        path = (web / image["file"]).resolve()
+        require(path.parent == (web / "images").resolve(), f"image {name}: not in web/images/")
+        require(path.is_file(), f"image {name}: no file {image['file']}")
+        content = path.read_bytes()
+        webp = content[:4] == b"RIFF" and content[8:12] == b"WEBP"
+        require(webp, f"image {name}: not a WebP file")
+        require(len(content) <= IMAGE_LIMIT, f"image {name}: over {IMAGE_LIMIT} bytes")
+    return images
+
+
 def middle_days(scenario: Scenario) -> set[str]:
     start = date.fromisoformat(scenario.trip.start_date)
     end = date.fromisoformat(scenario.trip.end_date)
@@ -715,6 +741,7 @@ def build_site_data() -> dict:
     opening = [s["id"] for s in exported if s["status"] == "feasible" and s["has_veto"]]
     require(opening, "no feasible run with a veto to open on")
     agents = export_agents()
+    images = export_images({plan["destination"] for s in exported for plan in s["plans"]})
 
     # Last, after every other source was read and checked.
     for shown in exported:
@@ -740,6 +767,7 @@ def build_site_data() -> dict:
             "copyright": "חומרי האתגר הם קניינה של Place IL. © Place IL",
             "repo_url": "https://github.com/sgr25/MyPlaceAgents",
         },
+        "images": images,
         "agents": agents,
         "catalog": export_catalog(world, [p for s in exported for p in s["plans"]]),
         "scenarios": exported,

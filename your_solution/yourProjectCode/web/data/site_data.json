@@ -8,6 +8,44 @@
     "copyright": "חומרי האתגר הם קניינה של Place IL. © Place IL",
     "repo_url": "https://github.com/sgr25/MyPlaceAgents"
   },
+  "images": {
+    "hero": {
+      "file": "images/hero.webp",
+      "alt_he": "כנף מטוס מעל עננים בשקיעה",
+      "author": "Kevin Gill",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Sunset_from_JetBlue_Plane.jpg",
+      "changes_he": "הוקטן והומר ל-WebP"
+    },
+    "ETH": {
+      "file": "images/eth.webp",
+      "alt_he": "שמורת האלמוגים באילת, מבט מהאוויר",
+      "author": "Yonatan Dodin",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Eilat_Coral_Reserve.jpg",
+      "changes_he": "הוקטן והומר ל-WebP"
+    },
+    "ATH": {
+      "file": "images/ath.webp",
+      "alt_he": "האקרופוליס והפרתנון באתונה",
+      "author": "Jebulon",
+      "license": "CC0 1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Acropolis_Parthenon_Athens_Greece.jpg",
+      "changes_he": "נחתך, הוקטן והומר ל-WebP"
+    },
+    "LON": {
+      "file": "images/lon.webp",
+      "alt_he": "גשר המצודה על נהר התמזה בלונדון",
+      "author": "Acabashi",
+      "license": "CC BY-SA 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Tower_Bridge_from_west_River_Thames_London_England_02.jpg",
+      "changes_he": "נחתך, הוקטן והומר ל-WebP"
+    }
+  },
   "agents": [
     {
       "id": "travel_agent",
