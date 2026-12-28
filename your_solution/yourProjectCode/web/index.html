@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>חדר הבקרה | The Trip Quest</title>
+  <meta name="description" content="הקלטה של צוות סוכנים שמתכנן טיול: הצעה, פסילה, תיקון ואישור.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="brand" dir="ltr">The Trip Quest</p>
+      <h1>חדר הבקרה</h1>
+      <p class="lead">ארבעה סוכנים מתכננים טיול לחמישה אנשים: המודל מציע, והקוד מחשב, בודק ופוסל.</p>
+    </div>
+    <div class="top-notes">
+      <p class="recording" id="recording"></p>
+      <p class="credit" id="credit"></p>
+    </div>
+  </header>
+
+  <!-- Visible until app.js succeeds, so that it also helps when the browser blocks the script. -->
+  <section class="notice" id="notice">
+    <h2>הנתונים לא נטענו</h2>
+    <p>אם פתחתם את הקובץ ישירות מהדיסק, הדפדפן חוסם את קריאת הנתונים. הריצו את הפקודה הזאת מתיקיית <code dir="ltr">your_solution/yourProjectCode</code>:</p>
+    <pre dir="ltr"><code>python -m http.server 8000 --directory web</code></pre>
+    <p>ואז פתחו בדפדפן את <code dir="ltr">http://localhost:8000</code></p>
+    <p id="notice-detail"></p>
+  </section>
+
+  <main id="main" hidden>
+    <nav aria-label="תרחישים">
+      <ul class="scenarios" id="scenarios"></ul>
+    </nav>
+
+    <section class="room" aria-labelledby="room-title">
+      <div class="room-head">
+        <h2 id="room-title"></h2>
+        <p id="room-story"></p>
+      </div>
+
+      <div class="room-body">
+        <div class="stage" id="stage" role="group" aria-label="צוות הסוכנים"></div>
+        <article class="step" id="step" aria-live="polite" aria-atomic="true"></article>
+      </div>
+
+      <div class="controls">
+        <button type="button" class="play" id="play"></button>
+        <button type="button" id="back">צעד אחורה</button>
+        <button type="button" id="forward">צעד קדימה</button>
+        <p class="keys">
+          <kbd>רווח</kbd> נגן או עצור
+          <kbd aria-label="חץ שמאלה">←</kbd> קדימה
+          <kbd aria-label="חץ ימינה">→</kbd> אחורה
+        </p>
+      </div>
+      <ol class="timeline" id="timeline" aria-label="ציר הזמן"></ol>
+    </section>
+
+    <section class="result" aria-labelledby="result-title">
+      <h2 id="result-title">התוצאה</h2>
+      <div id="result"></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p id="foot-credit"></p>
+    <p><a id="repo">הקוד, המפרט וקובצי ההגשה ב-GitHub</a></p>
+  </footer>
+</body>
+</html>

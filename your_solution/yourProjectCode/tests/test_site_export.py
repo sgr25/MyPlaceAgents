@@ -123,6 +123,33 @@ def test_london_alternative_shows_both_excesses(by_id) -> None:
     assert all(p["cap_ils"] is None and p["remaining_ils"] is None for p in others)
 
 
+def test_free_time_of_s2(site, by_id) -> None:
+    [plan] = by_id["s2"]["plans"]
+    assert [(f["date"], f["start"], f["end"]) for f in plan["free_time"]] == [
+        ("2027-03-11", "14:30", None),
+        ("2027-03-12", "13:30", None),
+        ("2027-03-13", "13:00", "20:30"),
+        ("2027-03-14", "13:00", "17:00"),
+        ("2027-03-14", "19:00", None),
+        ("2027-03-15", "13:30", "16:00"),
+    ]
+    assert "לא תומחרו" in site["meta"]["free_time_note_he"]
+
+
+def test_free_time_never_overlaps_an_activity(by_id) -> None:
+    for sid in SCENARIO_IDS:
+        for plan in by_id[sid]["plans"]:
+            items = {day["date"]: day["items"] for day in plan["days"]}
+            for free in plan["free_time"]:
+                end = free["end"] or "24:00"
+                assert free["start"] < end
+                assert any(item["end"] == free["start"] for item in items[free["date"]])
+                assert not any(
+                    item["start"] < end and free["start"] < item["end"]
+                    for item in items[free["date"]]
+                )
+
+
 def test_blocked_destinations_carry_their_numbers(by_id) -> None:
     blocked = {
         s: {b["destination"]: b["reasons_he"] for b in by_id[s]["blocked_destinations"]}

@@ -25,7 +25,7 @@ from src.orchestrator.narrative import with_blocked_facts  # noqa: E402
 from src.orchestrator.trace import AGENT_HE, RELAXED_HE  # noqa: E402
 from src.tools.agent_inputs import describe_blocked  # noqa: E402
 from src.tools.budget_calc import compute_budget  # noqa: E402
-from src.tools.compliance_check import WISH_QUIET  # noqa: E402
+from src.tools.compliance_check import WISH_QUIET, validate_compliance  # noqa: E402
 from src.tools.preflight import preflight_check  # noqa: E402
 from src.world import WorldRepository, load_scenario  # noqa: E402
 
@@ -48,6 +48,11 @@ QUESTION_LABEL = "שאלה למארגנ/ת:"
 RETURN_LABEL = "מחזיר לתיקון."
 CANDIDATE = re.compile(r"מועמד לחלופה, משחרר (.+?): ")
 GAPS_HEADING = "## מגבלות ופערים שמצאנו בקריאה"
+MIN_FREE_MINUTES = 120
+FREE_TIME_NOTE = (
+    "זמן חופשי: שעתיים ומעלה בלי פעילות לאף אחד, בין פעילויות או אחרי האחרונה. "
+    "ארוחות שלא מופיעות בלוח לא תוכננו ולא תומחרו. ארוחות הבוקר כלולות במחיר המלון."
+)
 PLAN_KEYS = (
     "destination", "traveler_ids", "transport", "lodging", "days", "documents", "tradeoffs",
 )
@@ -171,6 +176,48 @@ def to_draft(plan: dict) -> PlanDraft:
     return PlanDraft(**{key: plan.get(key) or [] for key in PLAN_KEYS if key != "tradeoffs"})
 
 
+def minutes(clock: str) -> int:
+    hours, mins = clock.split(":")
+    return int(hours) * 60 + int(mins)
+
+
+def clock(total: int) -> str:
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
+def export_free_time(
+    world: WorldRepository, scenario: Scenario, draft: PlanDraft, relax: set[str]
+) -> list[dict]:
+    """Gaps with no activity for anyone, between activities or after the last one of a day."""
+    windows = validate_compliance(world, scenario, draft, relax).traveler_windows
+    require(windows, f"{scenario.scenario_id}: no traveler windows")
+    leave = min(window.end_date_latest_min for window in windows.values())
+    evening = max(
+        minutes(hours[1])
+        for activity in world.activities_by_city[draft.destination]
+        for hours in ((activity["open"], activity["close"]), *activity["hours_override"].values())
+    )
+    found = []
+    for day in draft.days:
+        items = sorted(day.items, key=lambda item: item.start)
+        if not items:
+            continue
+        last_day = day.date == scenario.trip.end_date
+        free_from = minutes(items[0].end)
+        gaps = []
+        for item in items[1:]:
+            gaps.append((free_from, minutes(item.start), clock(minutes(item.start))))
+            free_from = max(free_from, minutes(item.end))
+        limit = leave if last_day else evening
+        gaps.append((free_from, limit, clock(limit) if last_day else None))
+        found += [
+            {"date": day.date, "start": clock(start), "end": shown}
+            for start, end, shown in gaps
+            if end - start >= MIN_FREE_MINUTES
+        ]
+    return found
+
+
 def export_plan(world: WorldRepository, scenario: Scenario, plan: dict) -> dict:
     relaxes = plan.get("relaxes", [])
     money = compute_budget(world, scenario, to_draft(plan), set(relaxes))
@@ -183,6 +230,7 @@ def export_plan(world: WorldRepository, scenario: Scenario, plan: dict) -> dict:
         "relaxes": relaxes,
         "relaxes_he": [RELAXED_HE[key] for key in relaxes],
         **{key: plan[key] for key in PLAN_KEYS},
+        "free_time": export_free_time(world, scenario, to_draft(plan), set(relaxes)),
         "budget": {
             "total": money.total,
             "by_category": money.by_category,
@@ -456,6 +504,7 @@ def build_site_data() -> dict:
             "model": DEFAULT_MODEL,
             "default_scenario_id": opening[0],
             "recording_note_he": "הקלטה של ריצה אמיתית, מתוך קובצי ההגשה",
+            "free_time_note_he": FREE_TIME_NOTE,
             "copyright": "חומרי האתגר הם קניינה של Place IL. © Place IL",
             "repo_url": "https://github.com/sgr25/MyPlaceAgents",
         },
