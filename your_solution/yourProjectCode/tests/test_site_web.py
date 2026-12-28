@@ -418,7 +418,6 @@ def test_every_value_in_the_data_has_a_word(js: str) -> None:
         "COSTS": {key for plan in plans for key in plan["budget"]["by_category"]},
         "CATEGORIES": {row["category"] for row in site["catalog"]["activities"].values()},
         "ROOMS": {room["room_type"] for room in rooms},
-        "RESULTS": {c["result"] for s in scenarios for c in s["stage1_comparison"]},
         "CHANGES": {c["kind"] for p in plans for r in p["revisions"] for c in r["changes"]},
         "DIETS": {t["dietary"] for s in scenarios for t in s["travelers"]} - {None},
     }
@@ -477,8 +476,9 @@ def test_a_direct_link_is_read_and_written(js: str) -> None:
 
 def test_gaps_of_the_plan_are_open_and_counted(js: str) -> None:
     gaps = function(js, "renderGaps")
-    assert "list(ofPlan)" in gaps and gaps.index("list(ofPlan)") < gaps.index('"details"')
-    assert "known_gaps" in function(js, "gapsOfPlan") and "gapsOfPlan()" in function(js, "tabLabel")
+    assert "gapsOfPlan()" in gaps and "details" not in gaps
+    assert js.count("known_gaps") == 1 and "הערות קריאה" not in js  # the notes on the trace
+    assert 'gap.kind === "plan"' in function(js, "gapsOfPlan") and "gapsOfPlan()" in function(js, "tabLabel")
 
 
 def test_an_absence_without_a_reason_gives_none(js: str) -> None:
@@ -495,6 +495,85 @@ def test_colors_of_the_result(css: str) -> None:
     assert (tab["background"], tab["color"]) == ("var(--ink)", "#fff")
     kinds = [d for name, d in rules if name.startswith(".change")]
     assert kinds and not any(re.search(rf"--(?:{'|'.join(ACTION_TOKENS)})", v) for d in kinds for v in d.values())
+
+
+def test_sections_are_in_order(page: Page) -> None:
+    ids = [attrs["id"] for _, attrs in page.tags if "id" in attrs]
+    order = ["cta", "scenarios", "travelers", "room", "stage", "timeline", "result", "photos"]
+    assert [i for i in ids if i in order] == order
+
+
+def test_photo_credits_are_closed_in_the_footer(html: str, js: str) -> None:
+    footer = html[html.index("<footer") : html.index("</footer>")]
+    [(attributes, inside)] = re.findall(r"<details([^>]*)>(.*?)</details>", footer, re.S)
+    assert not re.search(r"\bopen\b", attributes)
+    assert "<summary>קרדיטים לצילומים</summary>" in inside
+    assert "להמחשה בלבד" in inside and 'id="photos"' in inside
+    assert 'id="foot-credit"' in footer and html.count("קרדיטים לצילומים") == 1
+    frame = function(js, "renderFrame")
+    fields = ("author", "source_url", "license", "license_url", "changes_he")
+    assert all(f"image.{field}" in frame for field in fields)
+
+
+def test_the_page_does_not_name_the_model(html: str, js: str) -> None:
+    site = json.loads((WEB / "data" / "site_data.json").read_text(encoding="utf-8"))
+    assert site["meta"]["model"]
+    assert not re.search(r"\bmeta\.model\b|המודל:", js + html)
+
+
+def test_the_page_does_not_compare_with_stage_1(html: str, css: str, js: str) -> None:
+    """The data stays in the JSON (STD-65), as with `meta.model`."""
+    site = json.loads((WEB / "data" / "site_data.json").read_text(encoding="utf-8"))
+    assert any(scenario["stage1_comparison"] for scenario in site["scenarios"])
+    assert not re.search(r"stage1|comparison|סוכן יחיד|\bRESULTS\b", js + html, re.I)
+    assert not re.search(r"\.(?:comparison|outcome|measure|figure|failure)\b", css)
+
+
+def test_days_are_pressed_buttons_and_not_a_second_tablist(js: str) -> None:
+    days = function(js, "renderDayPicker") + function(js, "drawSchedule")
+    assert '"aria-pressed"' in days and "tablist" not in days and "כל הימים" in days
+    assert js.count('"role", "tablist"') == 1
+
+
+def test_the_schedule_is_one_column(css: str) -> None:
+    lists = [d for name, d in css_rules(css) if name in (".day ul", ".more .day ul")]
+    assert lists and not any("auto-fi" in d.get("grid-template-columns", "") for d in lists)
+
+
+# --- the timing of the replay ---
+
+
+def test_play_moves_at_once_and_then_waits(js: str) -> None:
+    assert "setInterval" not in js
+    body = function(js, "toggle")
+    assert re.search(r"if \(atEnd\(\)\) \{\s*show\(0\);\s*waitForNext\(\);", body)
+    assert re.search(r"\} else \{\s*move\(1, true\);\s*\}", body)
+
+
+def test_the_wait_follows_the_text_of_the_step(js: str) -> None:
+    assert "const PLAY = { base: 1.8, perCharacter: 0.004, longest: 3.2 };" in js
+    assert 'const LONG_ACTIONS = ["veto", "escalate"];' in js
+    body = function(js, "readingTime")
+    assert "LONG_ACTIONS.includes(step.action)" in body and "PLAY.longest" in body
+    assert "Math.min(PLAY.base + length * PLAY.perCharacter, PLAY.longest)" in body
+
+
+def test_one_button_changes_the_speed_also_while_playing(page: Page, js: str) -> None:
+    assert "const SPEEDS = [1, 1.5, 2];" in js and "speed: SPEEDS[0]" in js
+    [button] = [attrs for tag, attrs in page.tags if attrs.get("id") == "speed"]
+    assert (button["type"], button["dir"]) == ("button", "ltr")  # "1×", not "×1"
+    assert re.search(r'"aria-label", `מהירות הניגון [^`]*×`', function(js, "showSpeed"))
+    body = function(js, "changeSpeed")
+    assert "clearTimeout(state.timer)" in body and "state.due" in body and "schedule(" in body
+    assert "/ state.speed" in function(js, "waitForNext")
+
+
+def test_the_dot_follows_the_speed_and_respects_reduced_motion(css: str, js: str) -> None:
+    dots = [d["animation"] for name, d in css_rules(css) if name == ".link[data-flow] .dot"]
+    assert dots == ["run-across calc(0.65s / var(--speed, 1)) ease-in-out", "none"]
+    reduced = css[css.index("prefers-reduced-motion") :]
+    assert ".link[data-flow] .dot { animation: none; }" in reduced
+    assert 'byId("stage").style.setProperty("--speed"' in function(js, "showSpeed")
 
 
 def test_page_and_script_hold_no_data(html: str, js: str) -> None:

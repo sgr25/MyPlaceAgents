@@ -38,11 +38,6 @@ const CATEGORIES = {
 };
 const DIETS = { vegetarian: "אוכל צמחוני" };
 const ROOMS = { single: "חדר יחיד", double: "חדר זוגי" };
-const RESULTS = {
-  solved: { icon: "✓", word: "נפתר" },
-  reduced: { icon: "↓", word: "הופחת, לא נפתר" },
-  not_solved: { icon: "✕", word: "לא נפתר" },
-};
 const CHANGES = {
   removed: { icon: "−", word: "הוסרה" },
   added: { icon: "+", word: "נוספה" },
@@ -59,12 +54,16 @@ const HUB = "travel_agent";
 // Relaxing this rule leaves a traveler without a valid document, so nothing can be booked yet.
 const DOCUMENT_RULE = "passport";
 
-// Reading time of a step while playing, in milliseconds.
-const PLAY = { base: 2200, perCharacter: 22, longest: 9500 };
+// How long a step stays while playing at 1×, in seconds.
+const PLAY = { base: 1.8, perCharacter: 0.004, longest: 3.2 };
+const LONG_ACTIONS = ["veto", "escalate"];
+const SPEEDS = [1, 1.5, 2];
 
-// `traveler` filters the schedules, and `schedules` are the ones on the screen.
+// `due` is when the running timer ends. `traveler` filters the schedules, and `schedules` are the
+// ones on the screen.
 const state = {
-  site: null, scenario: null, index: 0, timer: null, tab: null, traveler: null, schedules: [],
+  site: null, scenario: null, index: 0, timer: null, due: 0, speed: SPEEDS[0],
+  tab: null, traveler: null, schedules: [],
 };
 
 // --- small helpers ---
@@ -142,7 +141,6 @@ function photo(image) {
 function renderFrame() {
   const { meta, images } = state.site;
   byId("recording").textContent = meta.recording_note_he;
-  byId("credit").textContent = `המודל: ${meta.model}`;
   byId("foot-credit").textContent = meta.copyright;
   byId("repo").href = meta.repo_url;
   byId("hero-photo").replaceChildren(photo(images.hero));
@@ -260,6 +258,7 @@ function renderStage() {
 }
 
 function showOnStage(step) {
+  byId("stage").dataset.action = step.action;
   for (const node of byId("stage").querySelectorAll("[data-agent]")) {
     const active = node.dataset.agent === step.agent;
     const target = step.target_agents.includes(node.dataset.agent);
@@ -310,13 +309,17 @@ function showCard(step) {
     return node;
   });
 
+  card.scrollTop = 0;
   card.replaceChildren(
     box("header", "",
-      text("p", "step-count", placeOf(step, steps.length)),
-      box("h3", "", text("span", "", agent.name_he), chip(step)),
+      box("h3", "", text("span", "", agent.name_he), chip(step),
+        text("span", "step-count", placeOf(step, steps.length))),
       text("p", "about", agent.role_he)),
     ...segments,
   );
+  // A long text scrolls inside the card, also with the keyboard.
+  if (card.scrollHeight > card.clientHeight) card.tabIndex = 0;
+  else card.removeAttribute("tabindex");
 }
 
 // --- the timeline and the controls ---
@@ -325,9 +328,9 @@ function renderTimeline() {
   const phases = [];
   state.scenario.trace_steps.forEach((step, index) => {
     const button = box("button", "moment",
-      box("span", "moment-mark", icon(ACTIONS[step.action].icon), text("span", "", String(step.step))),
-      text("span", "moment-agent", agentOf(step.agent).name_he),
-      text("span", "moment-word", wordOf(step)));
+      box("span", "moment-mark", icon(ACTIONS[step.action].icon), text("span", "", String(step.step)),
+        text("span", "moment-word", wordOf(step))),
+      text("span", "moment-agent", agentOf(step.agent).name_he));
     button.type = "button";
     button.dataset.action = step.action;
     button.addEventListener("click", () => { stop(); show(index); });
@@ -375,10 +378,18 @@ function showPlay() {
   byId("play").replaceChildren(icon(playing ? "❚❚" : "◀"), text("span", "", label));
 }
 
+function readingTime(step) {
+  if (LONG_ACTIONS.includes(step.action)) return PLAY.longest;
+  const length = step.segments.reduce((sum, segment) => sum + segment.text.length, 0);
+  return Math.min(PLAY.base + length * PLAY.perCharacter, PLAY.longest);
+}
+
 function waitForNext() {
-  const length = state.scenario.trace_steps[state.index].segments
-    .reduce((sum, segment) => sum + segment.text.length, 0);
-  const delay = Math.min(PLAY.base + length * PLAY.perCharacter, PLAY.longest);
+  schedule(readingTime(state.scenario.trace_steps[state.index]) * 1000 / state.speed);
+}
+
+function schedule(delay) {
+  state.due = performance.now() + delay;
   state.timer = setTimeout(() => {
     state.timer = null;
     move(1, true);
@@ -403,9 +414,30 @@ function toggle() {
     stop();
     return;
   }
-  if (atEnd()) show(0);
-  waitForNext();
-  showPlay();
+  if (atEnd()) {
+    show(0);
+    waitForNext();
+    showPlay();
+  } else {
+    move(1, true);
+  }
+}
+
+function showSpeed() {
+  const button = byId("speed");
+  button.textContent = `${state.speed}×`;
+  button.setAttribute("aria-label", `מהירות הניגון ${state.speed}×`);
+  byId("stage").style.setProperty("--speed", String(state.speed));
+}
+
+// While playing, the time that is left is scaled, so the change acts at once.
+function changeSpeed() {
+  const before = state.speed;
+  state.speed = SPEEDS[(SPEEDS.indexOf(before) + 1) % SPEEDS.length];
+  showSpeed();
+  if (state.timer === null) return;
+  clearTimeout(state.timer);
+  schedule(Math.max(0, state.due - performance.now()) * before / state.speed);
 }
 
 function onKey(event) {
@@ -505,9 +537,11 @@ function renderFree(free) {
     text("p", "", "זמן חופשי"));
 }
 
-function scheduleOf(plan) {
+// One day of the plan, or all of them when `date` is null.
+function scheduleOf(plan, date) {
   const { traveler } = state;
-  const dates = plan.days.map((entry) => {
+  const shown = plan.days.filter((entry) => date === null || entry.date === date);
+  const dates = shown.map((entry) => {
     const busy = new Set(entry.items.flatMap((item) => item.traveler_ids));
     const idle = plan.traveler_ids
       .filter((id) => !busy.has(id) && (!traveler || id === traveler));
@@ -526,10 +560,53 @@ function scheduleOf(plan) {
   return [box("ol", "", ...dates), text("p", "free-note", state.site.meta.free_time_note_he)];
 }
 
+function activityCount(entry) {
+  const { traveler } = state;
+  const count = entry.items
+    .filter((item) => !traveler || item.traveler_ids.includes(traveler)).length;
+  if (!count) return "בלי פעילות";
+  return count === 1 ? "פעילות אחת" : `${count} פעילויות`;
+}
+
+function drawSchedule(schedule) {
+  const { node, plan, picker } = schedule;
+  node.replaceChildren(...scheduleOf(plan, schedule.date));
+  if (!picker) return;
+  for (const { button, entry, count } of picker) {
+    button.setAttribute("aria-pressed", String(schedule.date === (entry?.date ?? null)));
+    if (entry) count.textContent = activityCount(entry);
+  }
+}
+
 function daysOf(plan) {
-  const node = box("div", "days", ...scheduleOf(plan));
-  state.schedules.push({ node, plan });
-  return node;
+  const schedule = { node: box("div", "days"), plan, date: null, picker: null };
+  state.schedules.push(schedule);
+  drawSchedule(schedule);
+  return schedule.node;
+}
+
+// The days of the trip in their order, one open at a time. They stay the same when the filter changes.
+function renderDayPicker(plan) {
+  const schedule = { node: box("div", "days"), plan, date: plan.days[0].date };
+  schedule.picker = [...plan.days, null].map((entry) => {
+    const count = text("span", "day-count", "");
+    const label = entry
+      ? `${weekday(entry.date).replace(/^יום /, "")} · ${shortDate(entry.date)}`
+      : "כל הימים";
+    const button = box("button", "day-choice", text("strong", "", label), entry && count);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      schedule.date = entry?.date ?? null;
+      drawSchedule(schedule);
+    });
+    return { button, entry, count };
+  });
+  const group = box("div", "day-picker", ...schedule.picker.map(({ button }) => button));
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "בחירת יום");
+  state.schedules.push(schedule);
+  drawSchedule(schedule);
+  return [group, schedule.node];
 }
 
 // The schedule of everyone or of one traveler. It changes every schedule on the screen.
@@ -542,10 +619,10 @@ function renderFilter() {
     button.addEventListener("click", () => {
       state.traveler = id;
       buttons.forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
-      for (const { node, plan } of state.schedules) {
-        node.replaceChildren(...scheduleOf(plan));
+      for (const schedule of state.schedules) {
+        drawSchedule(schedule);
         // In an alternative the schedule starts closed, and the choice would show nothing.
-        const closed = id && node.closest("details:not([open])");
+        const closed = id && schedule.node.closest("details:not([open])");
         if (closed) closed.open = true;
       }
     });
@@ -636,18 +713,10 @@ function gapsOfPlan() {
 }
 
 function renderGaps() {
-  const { known_gaps: gaps } = state.scenario;
-  const list = (found) => box("ul", "", ...found.map((gap) => box("li", "",
-    gap.step !== null && text("p", "about", `צעד ${gap.step} ביומן`),
-    ...gap.text_he.split("\n").map((line) => text("p", "", line)))));
-  const ofPlan = gapsOfPlan();
-  const ofWording = gaps.filter((gap) => gap.kind === "trace");
   return panel("פערים ומגבלות מתועדים", "gaps",
     text("p", "intro", "מה שמצאנו בקריאה אנושית אחרי ההרצה, כפי שכתוב במסמכי ההגשה."),
-    list(ofPlan),
-    ofWording.length > 0 && box("details", "",
-      text("summary", "", `הערות קריאה על נוסח המודל ביומן (${ofWording.length})`),
-      list(ofWording)));
+    box("ul", "", ...gapsOfPlan().map((gap) => box("li", "",
+      ...gap.text_he.split("\n").map((line) => text("p", "", line))))));
 }
 
 // --- what changed after a veto ---
@@ -767,7 +836,7 @@ function onTabKey(event) {
 
 function renderTabs(plan) {
   const contents = {
-    route: () => [renderFilter(), panel("לוח הימים", "", daysOf(plan))],
+    route: () => [renderFilter(), panel("לוח הימים", "", ...renderDayPicker(plan))],
     budget: () => [panel("תקציב", "", headlineOf(plan), budgetOf(plan))],
     tradeoffs: () => [renderGaps(), panel("פשרות", "", tradeoffsOf(plan)), renderBlocked()],
     changes: () => [panel("מה השתנה אחרי הפסילה", "", changesOf(plan))],
@@ -830,37 +899,6 @@ function renderAlternative(plan, position) {
     plan.revisions.length > 0 && more(TABS.changes, changesOf(plan)));
 }
 
-// --- Stage 1 against the team ---
-
-function renderComparison() {
-  const { stage1_comparison: found } = state.scenario;
-  if (!found.length) return null;
-  const figure = (who, value) =>
-    box("div", "figure", text("dt", "", who), text("dd", "", value.toLocaleString("en-US")));
-  return panel("סוכן יחיד מול צוות", "comparison",
-    text("p", "intro", "ריצה אחת של סוכן יחיד (שלב 1) מול ריצה אחת של הצוות, באותו מדד. זו לא טענה סטטיסטית."),
-    box("ul", "", ...found.map((entry) => {
-      const result = box("span", "outcome",
-        icon(RESULTS[entry.result].icon), text("span", "", RESULTS[entry.result].word));
-      result.dataset.result = entry.result;
-      return box("li", "",
-        box("div", "failure",
-          text("h4", "", entry.title_he),
-          text("p", "", entry.what_happened_he),
-          text("p", "about", `ציטוט מהפלט של הסוכן היחיד, ריצה ${entry.run}`),
-          ...entry.quotes.map((quote) => {
-            const node = document.createElement("pre");
-            node.dir = "ltr";
-            node.textContent = quote;
-            return node;
-          })),
-        box("div", "measure",
-          result,
-          box("dl", "", figure("סוכן יחיד", entry.stage1_value), figure("הצוות", entry.team_value)),
-          text("p", "", `מה נספר: ${entry.measure_he}`)));
-    })));
-}
-
 // --- the whole result ---
 
 function renderResult() {
@@ -885,8 +923,7 @@ function renderResult() {
       ...renderTabs(plan),
     ];
   }
-  byId("result").replaceChildren(
-    ...[...parts, renderComparison()].filter(Boolean));
+  byId("result").replaceChildren(...parts.filter(Boolean));
 }
 
 // --- start ---
@@ -933,13 +970,16 @@ async function start() {
     byId("notice-detail").textContent = `פרטי השגיאה: ${error.message}`;
     return;
   }
+  showSpeed();
   byId("play").addEventListener("click", toggle);
+  byId("speed").addEventListener("click", changeSpeed);
   byId("back").addEventListener("click", () => move(-1));
   byId("forward").addEventListener("click", () => move(1));
   document.addEventListener("keydown", onKey);
   byId("notice").hidden = true;
   byId("main").hidden = false;
   byId("cta").hidden = false;
+  byId("photo-credits").hidden = false;
   byId("cta").addEventListener("click", (event) => {
     event.preventDefault(); // keeps the scenario in the address
     goToRoom();

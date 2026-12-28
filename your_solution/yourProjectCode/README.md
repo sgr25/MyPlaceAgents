@@ -3,7 +3,7 @@
 ## איך מריצים
 1. **התקנה** (Python 3.11+), משורש הריפו: `pip install -e "your_solution/yourProjectCode[dev]"`, ואז `cd your_solution/yourProjectCode`.
 2. **הדגמה, בלי מפתח ובלי רשת:** `python -m src.cli run --demo`. כל הצוות רץ על ארבעת התרחישים מהתשובות השמורות ב-`demo_cache/`, והפלט נכתב ל-`.runs/demo`.
-3. **בדיקות, בלי מפתח:** `python -m pytest` (603 בדיקות, בלי קריאה למודל).
+3. **בדיקות, בלי מפתח:** `python -m pytest` (613 בדיקות, בלי קריאה למודל).
 4. **מפתח, להרצה חיה:** `cp .env.example .env`, וממלאים את `GEMINI_API_KEY`. שאר השדות יכולים להישאר ריקים.
 5. **כל הצוות, חי:** `python -m src.cli run --scenarios s2 --out .runs/out`. בלי `--scenarios` רצים כל התרחישים.
 
