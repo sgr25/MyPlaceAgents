@@ -170,6 +170,8 @@ flowchart LR
     DATA["instructions_and_data/"] --> EXP
     DOCS["failure-log.md, roles.md, travel-agent.md"] --> EXP
     SRC["src/ (imported, unchanged)"] --> EXP
+    CACHE["demo_cache/, prompts/ (replay, read only)"] --> EXP
+    ASSETS["web/images/credits.json"] --> EXP
     EXP --> JSON["web/data/site_data.json"]
     JSON --> WEB["web/ (HTML, CSS, JS)"]
     WEB --> PAGES["GitHub Pages"]
@@ -180,5 +182,10 @@ flowchart LR
 - **Stale data:** the JSON is committed, so that Pages needs no Python. STD-65 fails when it no longer matches the outputs.
 - **Entrypoint:** the export is a standalone script, like `stage1_baseline.py`, and not a `src.cli` subcommand, because it is not part of a run.
 - **ADR-006 (No framework, no build):** chosen over a React or bundled site. There is one page and one data file, and the folder that is reviewed is exactly the folder that is published.
-- **Layout:** a light theme. `travel_agent` is in the center with the three agents around it, then the step card and the timeline, then the result, and at its bottom the quiet section "פערים ומגבלות מתועדים". An action is always shown by a word and an icon and not by color alone, and animation stops under `prefers-reduced-motion`.
-- **Rollback:** revert the commits of Milestone 7 and turn Pages off. No submitted file is affected.
+- **ADR-007 (Replay for the rejected drafts):** `outputs/` holds only the approved plans, so "what changed" needs the drafts. The export calls `_Run.plan()` on the saved answers instead of keeping a second copy of the drafts in git, which could go stale. `_Run` is internal to `src/`, and a change to it can break the export. That is accepted because it breaks loudly: the replay must equal `outputs/`. The replay takes about one second for all four scenarios.
+- **ADR-008 (One `app.js`):** not split into modules in Milestone 8. A split gives the user nothing, and `type="module"` is blocked on `file://` and depends on the MIME type of the local server.
+- **Narrow exceptions:** a local font and gradients in the logo need `url(...)`. STD-66 allows exactly the two forms of SPEC §8 and keeps the general ban, in addition to the Content-Security-Policy.
+- **Layout (Milestone 7, replaced by the next item when Milestone 8 is published):** a light theme. `travel_agent` is in the center with the three agents around it, then the step card and the timeline, then the result, and at its bottom the quiet section "פערים ומגבלות מתועדים". An action is always shown by a word and an icon and not by color alone, and animation stops under `prefers-reduced-motion`.
+- **Layout (Milestone 8):** hero, travelers, challenges, the replay stage, the result, then the comparison with Stage 1, the image credits and the footer. The tabs of the result work with the keyboard and follow the ARIA tabs pattern, and the arrow keys inside them do not move the replay. Dark blue (`--ink`) carries the structure and the active tab. Purple (`--brand-plum`) belongs to the brand layer at the top only, and pink to the brand and the main button.
+- **Brand against status (Milestone 8):** the action colors stay as they were, and the surface tells the two apart. The main button is a solid fill with white text. An action is always a soft tag: pastel background, colored text, border, icon and word, never a solid fill (SPEC §8).
+- **Rollback:** for Milestone 8, revert its commits on `main`, and Pages publishes the site of Milestone 7 again. For the whole site, also revert Milestone 7 and turn Pages off. No submitted file is affected.

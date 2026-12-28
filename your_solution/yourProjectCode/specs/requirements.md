@@ -12,11 +12,14 @@ Build an automated, deterministic-guarded multi-agent system ("The Trip Quest") 
 - **Stage 4 (Orchestrator & E2E Execution):** Fully automated end-to-end orchestration (`travel_agent`) generating 8 output files (`trip_plan_s1..s4.json`, `trace_s1..s4.json`) in `your_solution/outputs/` that pass `instructions_and_data/selfValidationTool/validate.py` with exit code `0`.
 - **Code & Quality:** Clean Python 3.11+ codebase in `your_solution/yourProjectCode/` using Pydantic v2, direct `google-genai` SDK, `python-dotenv`, Pytest suite (unit, contract, mock-integration, repo hygiene), CLI trace/cost summary printer, `README.md`, and `.env.example`.
 - **Part 1 (Control Room Site):** One static, read-only Hebrew page that replays the submitted runs (FR-22).
+- **Part 2 (Product Site):** The same page, still static and read-only, under the PlaceAgents brand, with what changed after each veto and a reason next to every absence (FR-23).
 
 ### 2.2 Out-of-Scope (Non-Goals)
 - Agent frameworks (LangGraph, CrewAI, AutoGen, etc.).
-- REST API server, external database, or any web UI other than the static, read-only site of FR-22. The site does not run agents, call a model, accept input or need a build step.
+- REST API server, external database, or any web UI other than the static, read-only site of FR-22 and FR-23. The site does not run agents, call a model, accept input or need a build step.
 - External web search, real-time travel pricing, or destinations outside `ETH`, `ATH`, `LON`.
+- **Out of Milestone 8:** a tab "איך נבדק" (`checks` in the JSON) and a print view. What was checked is covered by "פשרות ויעדים שנחסמו" and "מה השתנה אחרי הפסילה", and a row such as "hours: passed" would contradict the documented gap about the jeep tour in `s2`.
+- Anything the data does not hold: maps, weather, ratings, match scores, booking links, search, chat or a "live" label.
 - Multi-model hybrid routing at MVP launch (keep unified default model with config hooks for future per-role overrides).
 
 ## 3. Functional Requirements
@@ -63,7 +66,13 @@ Build an automated, deterministic-guarded multi-agent system ("The Trip Quest") 
   - **Replay:** the page opens on `s2`, stopped at step 1. Play/pause, step forward and back, and a jump to any step, by mouse and keyboard (`Space`; `←` forward and `→` back, because time runs right to left). Text written by code and text written by a model are shown apart and labelled.
   - **Result:** days with who takes part and who does not, group and personal budget, tradeoffs and blocked destinations. For `s4`: the question to the organizer and the three alternatives side by side. The passport alternative is shown as a management decision and not as a plan ready to book, and a personal cap that an alternative exceeds is marked.
   - **Honesty:** the page says that it is a recording of a real run. The gaps listed in `travel-agent.md` appear in a quiet section, "פערים ומגבלות מתועדים", at the bottom of the result: the gaps of the plan are open, and the reading notes on the wording of the model in the trace are in a closed `<details>` below them. The comparison with Stage 1 (`s2`, `s3`) shows one measure computed the same way on both sides, and claims no more than it shows: repeated activities in `s3` were reduced, not eliminated.
-  - **Publishing:** GitHub Pages serves only `your_solution/yourProjectCode/web`. The page credits © Place IL, and only catalog items that appear in a submitted plan are exported.
+  - **Publishing:** GitHub Pages serves only `your_solution/yourProjectCode/web`. The page credits © Place IL, and only catalog items that appear in a submitted plan, or in a change that FR-23 shows, are exported.
+- **FR-23 (Product Site, Milestone 8):** the page of FR-22 becomes a presentable product page. Everything in FR-22 stays true unless this item changes it. Contracts, colors and asset rules: SPEC §8.
+  - **What changed after the veto:** for every rejected draft, the reason, the cost before and after, and the activities and travelers that changed. The data comes from a replay of `demo_cache/`, and the export fails loudly when the replay differs from `your_solution/outputs/`.
+  - **Why someone is absent:** next to every traveler who does not take part in an activity, a reason that code computed. All 42 absences in the submitted plans have one. When no rule explains an absence the page gives none and does not guess.
+  - **Page:** a hero with the logo and a photo, the five travelers with what makes each a challenge, the four scenarios as challenges, the replay of FR-22, and the result. For a feasible scenario the result is in tabs: "מסלול", "תקציב", "פשרות ויעדים שנחסמו", and "מה השתנה אחרי הפסילה" when there was a veto. For `s4` the question and the three alternatives stay side by side, each with its own "מה השתנה" when it had a veto.
+  - **Gaps stay visible:** `known_gaps` is shown in the tab "פשרות ויעדים שנחסמו", and for `s4` below the alternatives. The gaps of the plan, including the jeep tour of `s2`, are open and not inside a closed element, the label of the tab says how many there are, and the catalog note about the departure time stays on the activity itself.
+  - **Brand:** the logo without "by Place-IL", and "© Place IL" in the footer. Brand pink never marks a status or an error.
 
 ## 4. Non-Functional Requirements (NFRs)
 - **Latency:** Timeout per LLM API call from `LLM_TIMEOUT_SEC`, default 300 (Stage 1 calls on `gemini-3.8-flash` took 71-148 seconds and the Stage 3 `itinerary` smoke call took 183, so no per-scenario latency target is set).
@@ -73,7 +82,7 @@ Build an automated, deterministic-guarded multi-agent system ("The Trip Quest") 
 - **Security & Repo Hygiene:** Public repository. Never commit `.env`, API keys, `.venv/`, `__pycache__/`, `.runs/`, or `context_bundle.txt`. Commit `.env.example` with key names only.
 
 ## Implementation Status
-Everything specified here is implemented and tested. The last code changes in `src/` were made in T6.4. FR-22 (Milestone 7) was completed and deployed to GitHub Pages on 2026-12-28. The live runs of all four scenarios were completed on 2026-12-26 (T4.3), the run of `s4` with a third alternative on 2026-12-27 (T6.2), and the files in `outputs/` and the documents that describe them were updated the same day (T6.3).
+Everything specified here except FR-23 (Milestone 8, specified and not yet implemented) is implemented and tested. The last code changes in `src/` were made in T6.4. FR-22 (Milestone 7) was completed and deployed to GitHub Pages on 2026-12-28. The live runs of all four scenarios were completed on 2026-12-26 (T4.3), the run of `s4` with a third alternative on 2026-12-27 (T6.2), and the files in `outputs/` and the documents that describe them were updated the same day (T6.3).
 
 ## 5. Acceptance Criteria
 1. `pytest -v` passes 100% (unit, contract, mock-integration, repo hygiene) with 0 live API calls required.
