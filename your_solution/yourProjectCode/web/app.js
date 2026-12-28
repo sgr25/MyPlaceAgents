@@ -37,7 +37,14 @@ const CATEGORIES = {
   relax: "מנוחה",
 };
 const ROOMS = { single: "חדר יחיד", double: "חדר זוגי" };
+const RESULTS = {
+  solved: { icon: "✓", word: "נפתר" },
+  reduced: { icon: "↓", word: "הופחת, לא נפתר" },
+  not_solved: { icon: "✕", word: "לא נפתר" },
+};
 const HUB = "travel_agent";
+// Relaxing this rule leaves a traveler without a valid document, so nothing can be booked yet.
+const DOCUMENT_RULE = "passport";
 
 // Reading time of a step while playing, in milliseconds.
 const PLAY = { base: 2200, perCharacter: 22, longest: 9500 };
@@ -124,10 +131,19 @@ function renderFrame() {
       box("span", "scenario-tags", status,
         scenario.has_veto && text("span", "had-veto", "✕ היה veto")));
     button.type = "button";
-    if (scenario === state.scenario) button.setAttribute("aria-current", "true");
-    else button.disabled = true;
+    button.addEventListener("click", () => {
+      if (scenario !== state.scenario) open(scenario);
+    });
     return box("li", "", button);
   }));
+}
+
+function markScenario() {
+  [...byId("scenarios").querySelectorAll("button")].forEach((button, position) => {
+    const current = state.site.scenarios[position] === state.scenario;
+    if (current) button.setAttribute("aria-current", "true");
+    else button.removeAttribute("aria-current");
+  });
 }
 
 // --- the stage ---
@@ -179,6 +195,15 @@ function showOnStage(step) {
 
 // --- the step card ---
 
+// The round restarts in every alternative, so it is shown only next to its phase.
+function placeOf(step, total) {
+  const { kind, label_he: label } = step.phase;
+  const parts = [`צעד ${step.step} מתוך ${total}`];
+  if (kind !== "planning") parts.push(label);
+  if (kind === "planning" || kind === "alternative") parts.push(`סבב ${step.round}`);
+  return parts.join(" · ");
+}
+
 function showCard(step) {
   const { trace_steps: steps } = state.scenario;
   const agent = agentOf(step.agent);
@@ -197,7 +222,7 @@ function showCard(step) {
 
   card.replaceChildren(
     box("header", "",
-      text("p", "step-count", `צעד ${step.step} מתוך ${steps.length} · סבב ${step.round}`),
+      text("p", "step-count", placeOf(step, steps.length)),
       box("h3", "", text("span", "", agent.name_he), chip(step))),
     ...segments,
   );
@@ -206,7 +231,8 @@ function showCard(step) {
 // --- the timeline and the controls ---
 
 function renderTimeline() {
-  byId("timeline").replaceChildren(...state.scenario.trace_steps.map((step, index) => {
+  const phases = [];
+  state.scenario.trace_steps.forEach((step, index) => {
     const button = box("button", "moment",
       box("span", "moment-mark", icon(ACTIONS[step.action].icon), text("span", "", String(step.step))),
       text("span", "moment-agent", agentOf(step.agent).name_he),
@@ -214,7 +240,22 @@ function renderTimeline() {
     button.type = "button";
     button.dataset.action = step.action;
     button.addEventListener("click", () => { stop(); show(index); });
-    return box("li", "", button);
+    const { label_he: label } = step.phase;
+    if (phases.at(-1)?.label !== label) phases.push({ label, moments: [] });
+    phases.at(-1).moments.push(box("li", "", button));
+  });
+
+  const grouped = phases.length > 1;
+  const timeline = byId("timeline");
+  timeline.classList.toggle("grouped", grouped);
+  if (!grouped) {
+    timeline.replaceChildren(...phases[0].moments);
+    return;
+  }
+  timeline.replaceChildren(...phases.map(({ label, moments }) => {
+    const node = box("li", "phase", text("p", "phase-name", label), box("ol", "", ...moments));
+    node.style.setProperty("--count", String(moments.length));
+    return node;
   }));
 }
 
@@ -347,7 +388,7 @@ function renderFree(free) {
     text("p", "", "זמן חופשי"));
 }
 
-function renderDays(plan) {
+function daysOf(plan) {
   const dates = plan.days.map((entry) => {
     const busy = new Set(entry.items.flatMap((item) => item.traveler_ids));
     const idle = plan.traveler_ids.filter((id) => !busy.has(id));
@@ -359,9 +400,11 @@ function renderDays(plan) {
         ...plan.free_time.filter((free) => free.date === entry.date)
           .map((free) => ({ at: free.start, row: renderFree(free) })),
       ].sort((a, b) => a.at.localeCompare(b.at)).map((entryRow) => entryRow.row)),
-      idle.length > 0 && text("p", "idle", `בלי פעילות ביום הזה: ${namesOf(idle)}`));
+      idle.length > 0 && text("p", "idle", busy.size
+        ? `בלי פעילות ביום הזה: ${namesOf(idle)}`
+        : "בלי פעילות ביום הזה לאף אחד"));
   });
-  return panel("לוח הימים", "days", box("ol", "", ...dates),
+  return box("div", "days", box("ol", "", ...dates),
     text("p", "free-note", state.site.meta.free_time_note_he));
 }
 
@@ -382,7 +425,17 @@ function remaining(amount) {
   return amount < 0 ? `חריגה של ${money(-amount)}` : `נשארו ${money(amount)}`;
 }
 
-function renderBudget(plan) {
+// What remains, or by how much it is exceeded: the group and everyone with a personal cap.
+function headlineOf({ budget }) {
+  const left = (who, amount) => box("li", amount < 0 ? "over" : "",
+    text("span", "", who), text("strong", "", remaining(amount)));
+  return box("ul", "headline",
+    left("תקציב הקבוצה", budget.remaining_group_ils),
+    ...budget.per_traveler.filter((person) => person.cap_ils !== null).map((person) =>
+      left(`התקרה האישית של ${nameOf(person.traveler_id)}`, person.remaining_ils)));
+}
+
+function budgetOf(plan) {
   const { group_budget_ils: limit } = state.scenario;
   const { budget } = plan;
   const scale = Math.max(...budget.per_traveler.flatMap((p) => [p.cost_ils, p.cap_ils ?? 0]));
@@ -401,33 +454,27 @@ function renderBudget(plan) {
         : "בלי תקרה אישית"));
   });
 
-  const left = (who, amount) => box("li", amount < 0 ? "over" : "",
-    text("span", "", who), text("strong", "", remaining(amount)));
-  const headline = box("ul", "headline",
-    left("תקציב הקבוצה", budget.remaining_group_ils),
-    ...budget.per_traveler.filter((person) => person.cap_ils !== null).map((person) =>
-      left(`התקרה האישית של ${nameOf(person.traveler_id)}`, person.remaining_ils)));
-
-  return panel("תקציב", "budget", headline,
-    box("div", "money", box("div", "group",
+  return box("div", "budget money",
+    box("div", "group",
       box("p", "", text("strong", "total", money(budget.total)),
         text("span", "", `מתוך ${money(limit)} לקבוצה`)),
       bar(budget.total, limit, budget.remaining_group_ils < 0),
       box("dl", "", ...categories)),
     box("div", "", text("h4", "", "עלות לכל מטייל"),
-      box("ul", "people", ...people))));
+      box("ul", "people", ...people)));
 }
 
-function renderTradeoffs(plan) {
-  return panel("פשרות", "tradeoffs", box("ul", "", ...plan.tradeoffs.map((entry) =>
+function tradeoffsOf(plan) {
+  return box("ul", "tradeoffs", ...plan.tradeoffs.map((entry) =>
     box("li", "",
       text("p", "about", entry.traveler_id ? nameOf(entry.traveler_id) : "כל הקבוצה"),
       text("strong", "", entry.issue),
       text("p", "", entry.decision),
-      text("p", "why", entry.reason)))));
+      text("p", "why", entry.reason))));
 }
 
 function renderBlocked() {
+  if (!state.scenario.blocked_destinations.length) return null;
   return panel("יעדים שנחסמו לפני התכנון", "blocked",
     box("ul", "", ...state.scenario.blocked_destinations.map((found) =>
       box("li", "",
@@ -450,31 +497,107 @@ function renderGaps() {
       list(ofWording)));
 }
 
+// --- the alternatives of a scenario with no solution ---
+
+function more(title, content) {
+  return box("details", "more", text("summary", "", title), content);
+}
+
+function renderQuestion() {
+  const { question_for_human: question } = state.scenario;
+  return panel("השאלה למארגנ/ת הטיול", "question",
+    text("p", "", question), text("p", "note", SEGMENTS.mixed));
+}
+
+function renderAlternative(plan, position) {
+  const blocked = state.scenario.blocked_destinations
+    .find((found) => found.destination === plan.destination);
+  const undocumented = plan.relaxes.includes(DOCUMENT_RULE);
+  return box("li", undocumented ? "alternative undocumented" : "alternative",
+    box("header", "",
+      text("p", "about", `חלופה ${position + 1}`),
+      text("h4", "", cityOf(plan.destination)),
+      text("p", "released", `משחררת: ${plan.relaxes_he.join(", ")}`)),
+    undocumented && box("p", "warning", icon("⚠"),
+      text("span", "", " החלטת ניהול, לא תוכנית מוכנה להזמנה")),
+    box("div", "reason",
+      text("p", "about", "מה חסם את היעד"),
+      ...blocked.reasons_he.map((reason) => text("p", "", reason))),
+    text("p", "total", money(plan.budget.total)),
+    headlineOf(plan),
+    more("לוח הימים", daysOf(plan)),
+    more("פירוט התקציב", budgetOf(plan)),
+    more(`פשרות (${plan.tradeoffs.length})`, tradeoffsOf(plan)));
+}
+
+// --- Stage 1 against the team ---
+
+function renderComparison() {
+  const { stage1_comparison: found } = state.scenario;
+  if (!found.length) return null;
+  const figure = (who, value) =>
+    box("div", "figure", text("dt", "", who), text("dd", "", value.toLocaleString("en-US")));
+  return panel("סוכן יחיד מול צוות", "comparison",
+    text("p", "intro", "ריצה אחת של סוכן יחיד (שלב 1) מול ריצה אחת של הצוות, באותו מדד. זו לא טענה סטטיסטית."),
+    box("ul", "", ...found.map((entry) => {
+      const result = box("span", "outcome",
+        icon(RESULTS[entry.result].icon), text("span", "", RESULTS[entry.result].word));
+      result.dataset.result = entry.result;
+      return box("li", "",
+        box("div", "failure",
+          text("h4", "", entry.title_he),
+          text("p", "", entry.what_happened_he),
+          text("p", "about", `ציטוט מהפלט של הסוכן היחיד, ריצה ${entry.run}`),
+          ...entry.quotes.map((quote) => {
+            const node = document.createElement("pre");
+            node.dir = "ltr";
+            node.textContent = quote;
+            return node;
+          })),
+        box("div", "measure",
+          result,
+          box("dl", "", figure("סוכן יחיד", entry.stage1_value), figure("הצוות", entry.team_value)),
+          text("p", "", `מה נספר: ${entry.measure_he}`)));
+    })));
+}
+
+// --- the whole result ---
+
 function renderResult() {
-  const { dates, plans, trace_steps: steps } = state.scenario;
-  const [plan] = plans;
-  const { round } = steps[steps.length - 1];
+  const { dates, plans, status, trace_steps: steps } = state.scenario;
+  const range = text("span", "", `${shortDate(dates.start)} עד ${shortDate(dates.end)}`);
+  let parts;
+  if (status === "infeasible") {
+    parts = [
+      box("p", "summary", text("strong", "", "אין יעד שעומד בכל הדרישות"), range),
+      renderBlocked(),
+      renderQuestion(),
+      panel("החלופות", "alternatives", box("ol", "", ...plans.map(renderAlternative))),
+    ];
+  } else {
+    const [plan] = plans;
+    parts = [
+      box("p", "summary", text("strong", "", cityOf(plan.destination)), range,
+        text("span", "", `אושר בסבב ${steps.at(-1).round}`)),
+      panel("לוח הימים", "", daysOf(plan)),
+      panel("תקציב", "", headlineOf(plan), budgetOf(plan)),
+      panel("פשרות", "", tradeoffsOf(plan)),
+      renderBlocked(),
+    ];
+  }
   byId("result").replaceChildren(
-    box("p", "summary",
-      text("strong", "", cityOf(plan.destination)),
-      text("span", "", `${shortDate(dates.start)} עד ${shortDate(dates.end)}`),
-      text("span", "", `אושר בסבב ${round}`)),
-    renderDays(plan),
-    renderBudget(plan),
-    renderTradeoffs(plan),
-    renderBlocked(),
-    renderGaps(),
-  );
+    ...[...parts, renderComparison(), renderGaps()].filter(Boolean));
 }
 
 // --- start ---
 
 function open(scenario) {
+  clearTimeout(state.timer);
+  state.timer = null;
   state.scenario = scenario;
+  markScenario();
   byId("room-title").textContent = scenario.title_he;
   byId("room-story").textContent = scenario.story_he;
-  renderFrame();
-  renderStage();
   renderTimeline();
   renderResult();
   show(0);
@@ -486,6 +609,8 @@ async function start() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     state.site = await response.json();
     const { meta, scenarios } = state.site;
+    renderFrame();
+    renderStage();
     open(scenarios.find((scenario) => scenario.id === meta.default_scenario_id));
   } catch (error) {
     byId("notice").classList.add("failed");

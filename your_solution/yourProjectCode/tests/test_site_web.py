@@ -156,6 +156,28 @@ def test_script_and_page_agree_on_ids(page: Page, js: str) -> None:
     assert wanted and wanted <= set(ids)
 
 
+def test_every_value_in_the_data_has_a_word(js: str) -> None:
+    """A new action, category or result in the JSON must not reach the page as a raw key."""
+    site = json.loads((WEB / "data" / "site_data.json").read_text(encoding="utf-8"))
+    scenarios = site["scenarios"]
+    steps = [step for s in scenarios for step in s["trace_steps"]]
+    plans = [plan for s in scenarios for plan in s["plans"]]
+    rooms = [r for p in plans for stay in p["lodging"] for r in stay["rooms"]]
+    used = {
+        "ACTIONS": {step["action"] for step in steps},
+        "AGENT_KINDS": {agent["kind"] for agent in site["agents"]},
+        "SEGMENTS": {segment["kind"] for step in steps for segment in step["segments"]},
+        "COSTS": {key for plan in plans for key in plan["budget"]["by_category"]},
+        "CATEGORIES": {row["category"] for row in site["catalog"]["activities"].values()},
+        "ROOMS": {room["room_type"] for room in rooms},
+        "RESULTS": {c["result"] for s in scenarios for c in s["stage1_comparison"]},
+    }
+    for name, values in used.items():
+        table = re.search(rf"^const {name} = \{{(.*?)\}};$", js, re.M | re.S)
+        assert table, name
+        assert values and values <= set(re.findall(r"(\w+):", table[1])), name
+
+
 def test_script_holds_no_data(js: str) -> None:
     """Scenario ids, travelers, catalog items and amounts come only from the JSON."""
     world = WorldRepository.load()
