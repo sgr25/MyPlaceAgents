@@ -84,7 +84,7 @@ Build an automated, deterministic-guarded multi-agent system ("The Trip Quest") 
 - **Security & Repo Hygiene:** Public repository. Never commit `.env`, API keys, `.venv/`, `__pycache__/`, `.runs/`, or `context_bundle.txt`. Commit `.env.example` with key names only.
 
 ## Implementation Status
-Everything specified here is implemented and tested. FR-23 (Milestone 8) was completed and tested locally on 2026-12-28 and is not deployed yet: until it is, GitHub Pages serves the site of FR-22. The last code changes in `src/` were made in T6.4. FR-22 (Milestone 7) was completed and deployed to GitHub Pages on 2026-12-28. The live runs of all four scenarios were completed on 2026-12-26 (T4.3), the run of `s4` with a third alternative on 2026-12-27 (T6.2), and the files in `outputs/` and the documents that describe them were updated the same day (T6.3).
+Everything specified here is implemented and tested. FR-23 (Milestone 8) was completed and deployed to GitHub Pages on 2026-12-28. The last code changes in `src/` were made in T6.4. FR-22 (Milestone 7) was completed and deployed to GitHub Pages on 2026-12-28. The live runs of all four scenarios were completed on 2026-12-26 (T4.3), the run of `s4` with a third alternative on 2026-12-27 (T6.2), and the files in `outputs/` and the documents that describe them were updated the same day (T6.3).
 
 ## 5. Acceptance Criteria
 1. `pytest -v` passes 100% (unit, contract, mock-integration, repo hygiene) with 0 live API calls required.
