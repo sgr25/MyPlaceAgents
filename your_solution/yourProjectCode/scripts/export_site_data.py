@@ -1,6 +1,6 @@
 """Builds web/data/site_data.json for the control room site (SPEC §8).
 
-Reads the submitted files and reuses `src/`; changes neither. No key, no network.
+Reads the submitted files and `demo_cache/`, and reuses `src/`; changes none. No key, no network.
 Run from any directory: python scripts/export_site_data.py
 """
 
@@ -13,19 +13,31 @@ import sys
 from collections import Counter
 from collections.abc import Callable
 from datetime import date, timedelta
+from itertools import zip_longest
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
 
-from src.config import DEFAULT_MODEL  # noqa: E402
+from src.cache import ResponseCache  # noqa: E402
+from src.config import DEFAULT_MODEL, AppConfig  # noqa: E402
 from src.errors import TripQuestError  # noqa: E402
-from src.models import DestinationFeasibility, PlanDraft, Scenario  # noqa: E402
+from src.llm_client import LLMClient  # noqa: E402
+from src.models import (  # noqa: E402
+    ActivityItem,
+    ComplianceReport,
+    DestinationFeasibility,
+    PlanDraft,
+    Scenario,
+    Traveler,
+)
 from src.orchestrator.narrative import with_blocked_facts  # noqa: E402
-from src.orchestrator.trace import AGENT_HE, RELAXED_HE  # noqa: E402
-from src.tools.agent_inputs import describe_blocked  # noqa: E402
+from src.orchestrator.trace import AGENT_HE, RELAXED_HE, describe_veto  # noqa: E402
+from src.orchestrator.travel_agent import _Run  # noqa: E402
+from src.tools.agent_inputs import describe_blocked, group_findings  # noqa: E402
 from src.tools.budget_calc import compute_budget  # noqa: E402
 from src.tools.compliance_check import WISH_QUIET, validate_compliance  # noqa: E402
+from src.tools.eligibility import breaks_diet, too_many_steps  # noqa: E402
 from src.tools.preflight import preflight_check  # noqa: E402
 from src.world import WorldRepository, load_scenario  # noqa: E402
 
@@ -34,6 +46,7 @@ SCENARIOS = SOLUTION.parent / "instructions_and_data" / "scenarios"
 OUTPUTS = SOLUTION / "outputs"
 STAGE1 = SOLUTION / "stage1-single-agent"
 ROLES = SOLUTION / "stage2-team-design" / "roles.md"
+DEMO_CACHE = PROJECT / "demo_cache"
 TRAVEL_AGENT = SOLUTION / "stage4-travel-agent" / "travel-agent.md"
 TARGET = PROJECT / "web" / "data" / "site_data.json"
 
@@ -218,9 +231,105 @@ def export_free_time(
     return found
 
 
+def absence_reason(
+    world: WorldRepository,
+    scenario: Scenario,
+    draft: PlanDraft,
+    relax: set[str],
+    day: str,
+    item: ActivityItem,
+    traveler: Traveler,
+) -> dict | None:
+    """The first rule that explains it, or None. A computed fact, not what the model meant."""
+
+    def reason(kind: str, text: str) -> dict:
+        return {"kind": kind, "text_he": text}
+
+    activity = world.activities_by_id[item.activity_id]
+    if too_many_steps(activity, traveler):
+        return reason("steps", f"{activity['steps']} מדרגות, המגבלה {traveler.max_steps}")
+    if breaks_diet(activity, traveler):
+        return reason("diet", "אין אפשרות צמחונית")
+    if activity["category"] == "nightlife" and WISH_QUIET in traveler.wishes:
+        return reason("quiet", "חיי לילה — ביקש/ה שקט")
+
+    mine = [
+        (planned.date, other)
+        for planned in draft.days
+        for other in planned.items
+        if traveler.id in other.traveler_ids
+    ]
+    for when, other in mine:
+        if when == day and minutes(other.start) < minutes(item.end) and (
+            minutes(item.start) < minutes(other.end)
+        ):
+            name = world.activities_by_id[other.activity_id]["name"]
+            return reason("parallel", f"באותו זמן: {name}")
+
+    if "budget" not in relax:
+        joined = item.model_copy(update={"traveler_ids": [*item.traveler_ids, traveler.id]})
+        days = [
+            planned.model_copy(
+                update={"items": [joined if other is item else other for other in planned.items]}
+            )
+            for planned in draft.days
+        ]
+        money = compute_budget(world, scenario, draft.model_copy(update={"days": days}), relax)
+        own = money.remaining_per_traveler_ils[traveler.id]
+        for left, limit in ((own, "מהתקרה האישית"), (money.remaining_group_ils, "מתקציב הקבוצה")):
+            if left is not None and left < 0:
+                return reason("budget", f'הצטרפות הייתה חורגת {limit} ב-{-left:,} ש"ח')
+
+    again = [date.fromisoformat(d) for d, other in mine if other.activity_id == item.activity_id]
+    if again:
+        dates = ", ".join(f"{d.day}.{d.month}" for d in sorted(set(again)))
+        return reason("other_day", f"משתתפ/ת בפעילות הזאת ב-{dates}")
+    return None
+
+
+def export_absences(
+    world: WorldRepository, scenario: Scenario, draft: PlanDraft, relax: set[str]
+) -> list[dict]:
+    """Every traveler of the plan who is not in an activity of the plan."""
+    return [
+        {
+            "date": day.date,
+            "activity_id": item.activity_id,
+            "start": item.start,
+            "traveler_id": traveler.id,
+            "reason": absence_reason(world, scenario, draft, relax, day.date, item, traveler),
+        }
+        for day in draft.days
+        for item in day.items
+        for traveler in scenario.travelers
+        if traveler.id in draft.traveler_ids and traveler.id not in item.traveler_ids
+    ]
+
+
+def export_money(
+    world: WorldRepository, scenario: Scenario, draft: PlanDraft, relax: set[str]
+) -> dict:
+    money = compute_budget(world, scenario, draft, relax)
+    return {
+        "total": money.total,
+        "remaining_group_ils": money.remaining_group_ils,
+        "per_traveler": [
+            {
+                "traveler_id": t.id,
+                "cost_ils": money.per_traveler[t.id],
+                "cap_ils": t.personal_budget_ils,
+                "remaining_ils": money.remaining_per_traveler_ils[t.id],
+            }
+            for t in scenario.travelers
+            if t.id in money.per_traveler
+        ],
+    }
+
+
 def export_plan(world: WorldRepository, scenario: Scenario, plan: dict) -> dict:
     relaxes = plan.get("relaxes", [])
-    money = compute_budget(world, scenario, to_draft(plan), set(relaxes))
+    draft, relax = to_draft(plan), set(relaxes)
+    money = compute_budget(world, scenario, draft, relax)
     submitted = plan["budget"]
     require(
         money.total == submitted["total"] and money.by_category == submitted["by_category"],
@@ -230,23 +339,127 @@ def export_plan(world: WorldRepository, scenario: Scenario, plan: dict) -> dict:
         "relaxes": relaxes,
         "relaxes_he": [RELAXED_HE[key] for key in relaxes],
         **{key: plan[key] for key in PLAN_KEYS},
-        "free_time": export_free_time(world, scenario, to_draft(plan), set(relaxes)),
+        "free_time": export_free_time(world, scenario, draft, relax),
+        "absences": export_absences(world, scenario, draft, relax),
         "budget": {
-            "total": money.total,
             "by_category": money.by_category,
-            "remaining_group_ils": money.remaining_group_ils,
-            "per_traveler": [
-                {
-                    "traveler_id": t.id,
-                    "cost_ils": money.per_traveler[t.id],
-                    "cap_ils": t.personal_budget_ils,
-                    "remaining_ils": money.remaining_per_traveler_ils[t.id],
-                }
-                for t in scenario.travelers
-                if t.id in money.per_traveler
-            ],
+            **export_money(world, scenario, draft, relax),
         },
     }
+
+
+# --- what changed after a veto ---
+
+
+def no_model(*args, **kwargs) -> str:
+    raise RuntimeError("no saved answer in demo_cache for this call")
+
+
+def replay(
+    world: WorldRepository, scenario: Scenario, output: dict, trace: list[dict]
+) -> list[dict]:
+    """Every draft of the submitted run, from the saved answers. Sends and writes nothing."""
+    sid = scenario.scenario_id
+    # The settings that the answers were saved with, as in `run --demo`.
+    config = AppConfig(gemini_api_key=None, gemini_model=DEFAULT_MODEL, role_models={})
+    client = LLMClient(generate_fn=no_model, config=config, cache=ResponseCache(DEMO_CACHE))
+    run = _Run(client, world, scenario, saved_only=True)
+    try:
+        plan = run.plan()
+    except TripQuestError as error:
+        raise ExportError(f"{sid}: the replay of demo_cache stopped: {error.message}") from error
+    require(not run.narrative_problems, f"{sid}: the replay used a template for the narrative")
+    require(plan == output, f"{sid}: the replayed plan differs from outputs/")
+    require(run.trace.dump() == trace, f"{sid}: the replayed trace differs from outputs/")
+    return run.drafts
+
+
+def export_changes(before: PlanDraft, after: PlanDraft) -> list[dict]:
+    """Activities that were removed, added, moved to another time or given other travelers."""
+
+    def slots(draft: PlanDraft) -> dict[tuple[str, str], list[dict]]:
+        found: dict[tuple[str, str], list[dict]] = {}
+        for day in draft.days:
+            for item in sorted(day.items, key=lambda item: item.start):
+                slot = item.model_dump(include={"start", "end", "traveler_ids"})
+                found.setdefault((day.date, item.activity_id), []).append(slot)
+        return found
+
+    def same(old: dict, new: dict) -> bool:
+        times = all(old[key] == new[key] for key in ("start", "end"))
+        return times and set(old["traveler_ids"]) == set(new["traveler_ids"])
+
+    old_slots, new_slots = slots(before), slots(after)
+    changes = []
+    for day, activity in {**old_slots, **new_slots}:
+        key = (day, activity)
+        for old, new in zip_longest(old_slots.get(key, []), new_slots.get(key, [])):
+            if old and new and same(old, new):
+                continue
+            was, now = (slot["traveler_ids"] if old and new else [] for slot in (old, new))
+            changes.append({
+                "kind": "changed" if old and new else "removed" if old else "added",
+                "date": day,
+                "activity_id": activity,
+                "before": old,
+                "after": new,
+                "left": [t for t in was if t not in now],
+                "joined": [t for t in now if t not in was],
+            })
+    kinds = ("removed", "changed", "added")
+    return sorted(changes, key=lambda c: (
+        c["date"], (c["before"] or c["after"])["start"], kinds.index(c["kind"]), c["activity_id"],
+    ))
+
+
+def logistics(draft: PlanDraft) -> tuple:
+    return draft.destination, draft.traveler_ids, draft.transport, draft.lodging
+
+
+def export_revisions(
+    world: WorldRepository, scenario: Scenario, plan: dict, drafts: list[dict], vetoes: list[dict]
+) -> list[dict]:
+    """One entry per rejected draft. `drafts` and `vetoes` (trace events) are of this plan only."""
+    sid, relax = scenario.scenario_id, set(plan.get("relaxes", []))
+    parsed = [PlanDraft.model_validate(entry["draft"]) for entry in drafts]
+    rounds = [entry["round"] for entry in drafts]
+    revisions = []
+    for event in vetoes:
+        where = f"{sid}: the veto in trace step {event['step']}"
+        require(rounds.count(event["round"]) == 1, f"{where} has no single draft")
+        number = rounds.index(event["round"])
+        require(number + 1 < len(drafts), f"{where} has no draft after it")
+        before, after = parsed[number], parsed[number + 1]
+        report = ComplianceReport.model_validate(drafts[number]["report"])
+        lines = group_findings([*report.hard_violations, *report.quality_notes], scenario)
+        require(lines and describe_veto(lines) in event["summary"], f"{where} has other reasons")
+        revisions.append({
+            "veto_step": event["step"],
+            "round_before": rounds[number],
+            "round_after": rounds[number + 1],
+            "reasons": [
+                {
+                    "severity": line.severity,
+                    "code": line.code,
+                    "traveler_ids": line.traveler_ids,
+                    "text_he": line.message_he,
+                }
+                for line in lines
+            ],
+            "before": export_money(world, scenario, before, relax),
+            "after": export_money(world, scenario, after, relax),
+            "logistics_changed": logistics(before) != logistics(after),
+            "changes": export_changes(before, after),
+        })
+    if revisions:
+        submitted = to_draft(plan)
+        require(
+            after.days == submitted.days
+            and logistics(after) == logistics(submitted)
+            and revisions[-1]["after"]["total"] == plan["budget"]["total"],
+            f"{sid}: the last corrected draft is not the submitted plan",
+        )
+    return revisions
 
 
 def blocked_reasons(
@@ -262,12 +475,15 @@ def blocked_reasons(
 
 
 def export_catalog(world: WorldRepository, plans: list[dict]) -> dict:
-    """Only the items that a submitted plan uses."""
+    """Only the items that a submitted plan uses, or that a revision names."""
+    named = [c["activity_id"] for p in plans for r in p["revisions"] for c in r["changes"]]
     used = {
         "destinations": [p["destination"] for p in plans],
         "transport": [b["transport_id"] for p in plans for b in p["transport"]],
         "hotels": [b["hotel_id"] for p in plans for b in p["lodging"]],
-        "activities": [i["activity_id"] for p in plans for d in p["days"] for i in d["items"]],
+        "activities": [
+            *(i["activity_id"] for p in plans for d in p["days"] for i in d["items"]), *named,
+        ],
         "documents": [b["doc_id"] for p in plans for b in p["documents"]],
     }
     tables = {
@@ -498,6 +714,22 @@ def build_site_data() -> dict:
     # The site opens on a run that was rejected, corrected and approved.
     opening = [s["id"] for s in exported if s["status"] == "feasible" and s["has_veto"]]
     require(opening, "no feasible run with a veto to open on")
+    agents = export_agents()
+
+    # Last, after every other source was read and checked.
+    for shown in exported:
+        sid = shown["id"]
+        drafts = replay(world, scenarios[sid], outputs[sid], traces[sid])
+        for number, plan in enumerate(shown["plans"], 1):
+            label = ", ".join(plan["relaxes_he"]) or None
+            vetoes = [
+                event
+                for event, step in zip(traces[sid], shown["trace_steps"], strict=True)
+                if event["action"] == "veto"
+                and step["phase"]["number"] == (number if label else None)
+            ]
+            mine = [entry for entry in drafts if entry["candidate"] == label]
+            plan["revisions"] = export_revisions(world, scenarios[sid], plan, mine, vetoes)
     return {
         "meta": {
             "generated_from": "your_solution/outputs",
@@ -508,7 +740,7 @@ def build_site_data() -> dict:
             "copyright": "חומרי האתגר הם קניינה של Place IL. © Place IL",
             "repo_url": "https://github.com/sgr25/MyPlaceAgents",
         },
-        "agents": export_agents(),
+        "agents": agents,
         "catalog": export_catalog(world, [p for s in exported for p in s["plans"]]),
         "scenarios": exported,
     }

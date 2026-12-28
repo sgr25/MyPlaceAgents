@@ -34,7 +34,7 @@ SKIP_DIR_NAMES = {
     "node_modules",
 }
 SKIP_FILE_NAMES = {".env"}
-BINARY_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".pyc"}
+BINARY_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".woff2", ".pyc"}
 
 
 def _tracked_files() -> list[Path]:
@@ -110,6 +110,19 @@ def test_repo_files_contain_no_api_secrets() -> None:
             if pattern.search(text):
                 offenders.append(f"{path.relative_to(REPO_ROOT).as_posix()}:{label}")
     assert offenders == []
+
+
+def test_the_secret_scan_reads_every_tracked_text_file() -> None:
+    """The scan passes over what it cannot decode, so only a known binary type may be that."""
+    assert {".webp", ".woff2"} <= BINARY_SUFFIXES
+    unread = []
+    for path in _tracked_files():
+        if path.is_file() and not _should_skip_secret_scan(path):
+            try:
+                path.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                unread.append(path.name)
+    assert unread == []
 
 
 def test_src_names_no_scenario_and_no_traveler() -> None:

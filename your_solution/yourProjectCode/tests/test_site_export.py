@@ -8,7 +8,9 @@ import os
 import re
 import shutil
 import subprocess
+import socket
 import sys
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -175,6 +177,15 @@ def test_catalog_holds_exactly_what_the_plans_use(site, world) -> None:
         "activities": {i["activity_id"] for p in plans for d in p["days"] for i in d["items"]},
         "documents": {b["doc_id"] for p in plans for b in p["documents"]},
     }
+    named = {
+        change["activity_id"]
+        for scenario in site["scenarios"]
+        for plan in scenario["plans"]
+        for revision in plan["revisions"]
+        for change in revision["changes"]
+    }
+    assert named - used["activities"] == {"A-ATH-01", "A-ATH-10"}  # only in a rejected draft
+    used["activities"] |= named
     assert {kind: set(rows) for kind, rows in site["catalog"].items()} == used
     sources = {
         "destinations": world.rules["destinations"],
@@ -187,6 +198,283 @@ def test_catalog_holds_exactly_what_the_plans_use(site, world) -> None:
         for item_id, row in rows.items():
             assert row["name"]
             assert row == {key: sources[kind][item_id][key] for key in row}
+
+
+# --- absences ---
+
+
+def exporter():
+    return importlib.import_module("scripts.export_site_data")
+
+
+def absences(world, scenario, plan: dict, relax: set[str] | None = None) -> dict:
+    """{(date, activity, traveler): (kind, text) or None}"""
+    relax = set(plan.get("relaxes", [])) if relax is None else relax
+    found = exporter().export_absences(world, scenario, draft_from_plan(plan), relax)
+    return {
+        (a["date"], a["activity_id"], a["traveler_id"]): a["reason"]
+        and (a["reason"]["kind"], a["reason"]["text_he"])
+        for a in found
+    }
+
+
+def rich(scenario, group: int = 1_000_000):
+    """The same scenario with no personal cap, and with this group budget."""
+    free = [t.model_copy(update={"personal_budget_ils": None}) for t in scenario.travelers]
+    return scenario.model_copy(update={"group_budget_ils": group, "travelers": free})
+
+
+def test_every_absence_of_a_submitted_plan_has_one_entry_and_a_reason(by_id, scenarios) -> None:
+    kinds: Counter = Counter()
+    for sid in SCENARIO_IDS:
+        for shown, plan in zip(by_id[sid]["plans"], submitted_plans(sid), strict=True):
+            expected = [
+                (day["date"], item["activity_id"], item["start"], t.id)
+                for day in plan["days"]
+                for item in day["items"]
+                for t in scenarios[sid].travelers
+                if t.id in plan["traveler_ids"] and t.id not in item["traveler_ids"]
+            ]
+            assert [
+                (a["date"], a["activity_id"], a["start"], a["traveler_id"])
+                for a in shown["absences"]
+            ] == expected
+            assert all(a["reason"] and a["reason"]["text_he"] for a in shown["absences"])
+            found = Counter(a["reason"]["kind"] for a in shown["absences"])
+            assert not ("budget" in plan.get("relaxes", []) and found["budget"])
+            kinds += found
+    assert sum(kinds.values()) == 42
+    assert kinds == {
+        "steps": 9, "diet": 5, "quiet": 9, "parallel": 12, "budget": 2, "other_day": 5,
+    }
+
+
+@pytest.mark.parametrize(
+    ("sid", "number", "key", "reason"),
+    [
+        ("s2", 0, ("2027-03-12", "A-ETH-03", "dana"), ("steps", "40 מדרגות, המגבלה 10")),
+        ("s2", 0, ("2027-03-15", "A-ETH-05", "itai"), ("diet", "אין אפשרות צמחונית")),
+        ("s2", 0, ("2027-03-13", "A-ETH-07", "noa"), ("quiet", "חיי לילה — ביקש/ה שקט")),
+        (
+            "s3", 0, ("2027-03-24", "A-ETH-06", "ran"),
+            ("parallel", 'באותו זמן: מסעדת דגים "הנמל"'),
+        ),
+        (
+            "s2", 0, ("2027-03-13", "A-ETH-07", "ran"),
+            ("budget", 'הצטרפות הייתה חורגת מהתקרה האישית ב-50 ש"ח'),
+        ),
+        (
+            "s2", 0, ("2027-03-14", "A-ETH-08", "ran"),
+            ("budget", 'הצטרפות הייתה חורגת מהתקרה האישית ב-120 ש"ח'),
+        ),
+        (
+            "s4", 2, ("2027-03-09", "A-ATH-09", "noa"),
+            ("other_day", "משתתפ/ת בפעילות הזאת ב-11.3"),
+        ),
+        # Two reasons at once: the first of the list wins.
+        ("s3", 0, ("2027-03-25", "A-ETH-03", "dana"), ("steps", "40 מדרגות, המגבלה 10")),
+        ("s3", 0, ("2027-03-24", "A-ETH-05", "itai"), ("diet", "אין אפשרות צמחונית")),
+    ],
+)
+def test_reason_of_an_absence(world, scenarios, sid, number, key, reason) -> None:
+    assert absences(world, scenarios[sid], submitted_plans(sid)[number])[key] == reason
+
+
+def test_group_budget_is_a_reason_when_there_is_no_personal_cap(world, scenarios) -> None:
+    [plan] = submitted_plans("s2")
+    scenario = rich(scenarios["s2"], group=plan["budget"]["total"] + 30)
+    found = absences(world, scenario, plan)[("2027-03-13", "A-ETH-07", "ran")]
+    assert found == ("budget", 'הצטרפות הייתה חורגת מתקציב הקבוצה ב-60 ש"ח')
+
+
+def test_a_relaxed_budget_is_never_a_reason(world, scenarios) -> None:
+    key = ("2027-03-13", "A-ETH-07", "ran")
+    [plan] = submitted_plans("s2")
+    assert absences(world, scenarios["s2"], plan)[key][0] == "budget"
+    assert absences(world, scenarios["s2"], plan, {"budget"})[key] is None
+    # The next reason in the list still applies.
+    athens, key = submitted_plans("s4")[2], ("2027-03-09", "A-ATH-09", "noa")
+    tight = rich(scenarios["s4"], group=athens["budget"]["total"])
+    assert absences(world, tight, athens)[key][0] == "budget"
+    assert absences(world, tight, athens, {"passport", "budget"})[key][0] == "other_day"
+
+
+def test_an_absence_that_nothing_explains_has_no_reason(world, scenarios) -> None:
+    [plan] = submitted_plans("s2")
+    found = absences(world, rich(scenarios["s2"]), plan)
+    assert found[("2027-03-13", "A-ETH-07", "ran")] is None
+    assert found[("2027-03-13", "A-ETH-07", "noa")][0] == "quiet"
+
+
+def test_whoever_stays_home_is_not_absent(world, scenarios) -> None:
+    [plan] = submitted_plans("s2")
+    without = {**plan, "traveler_ids": [t for t in plan["traveler_ids"] if t != "ran"]}
+    assert "ran" not in {who for _, _, who in absences(world, scenarios["s2"], without)}
+
+
+# --- revisions ---
+
+
+def revisions_of(by_id) -> list[tuple[str, int, dict]]:
+    return [
+        (sid, number, revision)
+        for sid in SCENARIO_IDS
+        for number, plan in enumerate(by_id[sid]["plans"], 1)
+        for revision in plan["revisions"]
+    ]
+
+
+def test_every_veto_has_its_revision(by_id) -> None:
+    found = revisions_of(by_id)
+    assert [
+        (
+            sid, number, r["veto_step"], r["round_before"], r["round_after"],
+            r["before"]["total"], r["after"]["total"], r["logistics_changed"],
+        )
+        for sid, number, r in found
+    ] == [
+        ("s2", 1, 4, 1, 2, 17285, 17035, False),
+        ("s4", 1, 4, 1, 2, 17705, 16305, False),
+        ("s4", 3, 13, 1, 2, 17640, 16640, False),
+    ]
+    for sid, number, revision in found:
+        trace = read_json(OUTPUTS / f"trace_{sid}.json")
+        event = trace[revision["veto_step"] - 1]
+        assert (event["action"], event["round"]) == ("veto", revision["round_before"])
+        assert revision["reasons"]
+        assert all(r["text_he"] in event["summary"] for r in revision["reasons"])
+        assert {r["severity"] for r in revision["reasons"]} == {"HARD_VETO"}
+        budget = by_id[sid]["plans"][number - 1]["budget"]
+        assert revision["after"] == {key: budget[key] for key in revision["after"]}
+    vetoes = sum(
+        e["action"] == "veto" for s in SCENARIO_IDS for e in read_json(OUTPUTS / f"trace_{s}.json")
+    )
+    assert vetoes == len(found)
+
+
+def test_revision_of_s2_shows_who_left_and_what_it_saved(by_id) -> None:
+    [(_, _, revision)] = [r for r in revisions_of(by_id) if r[0] == "s2"]
+    assert [r["code"] for r in revision["reasons"]] == ["BUDGET_PERSONAL"]
+    assert [r["traveler_ids"] for r in revision["reasons"]] == [["ran"]]
+    left = [
+        next(p for p in revision[side]["per_traveler"] if p["traveler_id"] == "ran")
+        for side in ("before", "after")
+    ]
+    assert [(p["cost_ils"], p["remaining_ils"]) for p in left] == [(3410, -210), (3160, 40)]
+    assert [
+        (c["kind"], c["date"], c["activity_id"], c["left"], c["joined"])
+        for c in revision["changes"]
+    ] == [
+        ("changed", "2027-03-13", "A-ETH-07", ["ran"], []),
+        ("changed", "2027-03-14", "A-ETH-08", ["ran"], []),
+    ]
+
+
+def test_the_changes_turn_the_rejected_schedule_into_the_submitted_one(
+    by_id, world, scenarios
+) -> None:
+    def rows(days: list[dict]) -> Counter:
+        return Counter(
+            (d["date"], i["activity_id"], i["start"], i["end"], tuple(i["traveler_ids"]))
+            for d in days
+            for i in d["items"]
+        )
+
+    def side(revision: dict, name: str) -> Counter:
+        return Counter(
+            (c["date"], c["activity_id"], c[name]["start"], c[name]["end"],
+             tuple(c[name]["traveler_ids"]))
+            for c in revision["changes"]
+            if c[name]
+        )
+
+    for sid, number, revision in revisions_of(by_id):
+        output, trace = (
+            read_json(OUTPUTS / f"{kind}_{sid}.json") for kind in ("trip_plan", "trace")
+        )
+        plan = by_id[sid]["plans"][number - 1]
+        label = ", ".join(plan["relaxes_he"]) or None
+        drafts = exporter().replay(world, scenarios[sid], output, trace)
+        before, after = (rows(d["draft"]["days"]) for d in drafts if d["candidate"] == label)
+        assert after == rows(plan["days"])
+        assert before - side(revision, "before") + side(revision, "after") == after
+
+
+def _schedule(*items: tuple) -> PlanDraft:
+    """(date, activity, start, end, travelers)"""
+    days: dict[str, list] = {}
+    for day, activity, start, end, who in items:
+        item = {"activity_id": activity, "start": start, "end": end, "traveler_ids": list(who)}
+        days.setdefault(day, []).append(item)
+    [plan] = submitted_plans("s2")
+    listed = [{"date": day, "items": found} for day, found in days.items()]
+    return draft_from_plan({**plan, "days": listed})
+
+
+def test_kinds_and_order_of_changes() -> None:
+    before = _schedule(
+        ("d2", "R2", "09:00", "10:00", "ab"),
+        ("d1", "MOVED", "12:00", "13:00", "ab"),
+        ("d1", "R1", "12:00", "13:00", "ab"),
+        ("d1", "SAME", "08:00", "09:00", "ab"),
+        ("d1", "TWICE", "15:00", "16:00", "a"),
+        ("d1", "TWICE", "18:00", "19:00", "a"),
+    )
+    after = _schedule(
+        ("d1", "SAME", "08:00", "09:00", "ba"),  # the order of the travelers is not a change
+        ("d1", "MOVED", "10:00", "11:00", "bc"),
+        ("d1", "B", "12:00", "13:00", "ab"),
+        ("d1", "A", "12:00", "13:00", "ab"),
+        ("d1", "EARLY", "11:00", "11:30", "ab"),
+        ("d1", "TWICE", "15:00", "16:00", "a"),
+    )
+    found = exporter().export_changes(before, after)
+    assert [(c["kind"], c["date"], c["activity_id"], c["left"], c["joined"]) for c in found] == [
+        ("added", "d1", "EARLY", [], []),
+        ("removed", "d1", "R1", [], []),
+        ("changed", "d1", "MOVED", ["a"], ["c"]),  # sorted by its earlier start, 12:00
+        ("added", "d1", "A", [], []),
+        ("added", "d1", "B", [], []),
+        ("removed", "d1", "TWICE", [], []),
+        ("removed", "d2", "R2", [], []),
+    ]
+    assert found[0]["before"] is None and found[1]["after"] is None
+    assert found[5]["before"] == {"start": "18:00", "end": "19:00", "traveler_ids": ["a"]}
+
+
+def test_replay_sends_nothing_and_writes_nothing(world, scenarios, monkeypatch) -> None:
+    def files() -> dict:
+        folders = (PROJECT / "demo_cache", PROJECT / ".runs", PROJECT / "web", OUTPUTS)
+        return {
+            path: (path.stat().st_mtime_ns, path.stat().st_size)
+            for folder in folders
+            for path in folder.rglob("*")
+            if path.is_file()
+        }
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a replay opened a connection")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    before = files()
+    for sid in SCENARIO_IDS:
+        output, trace = (
+            read_json(OUTPUTS / f"{kind}_{sid}.json") for kind in ("trip_plan", "trace")
+        )
+        assert exporter().replay(world, scenarios[sid], output, trace)
+    assert files() == before
+
+
+@pytest.mark.parametrize("kind", ["plan", "trace"])
+def test_a_replay_that_differs_from_the_outputs_stops(world, scenarios, kind) -> None:
+    output, trace = (read_json(OUTPUTS / f"{name}_s2.json") for name in ("trip_plan", "trace"))
+    if kind == "plan":
+        output["days"][0]["items"][0]["start"] = "09:31"
+    else:
+        trace[-1]["summary"] += "."
+    module = exporter()
+    with pytest.raises(module.ExportError, match=f"s2.*{kind}.*outputs"):
+        module.replay(world, scenarios["s2"], output, trace)
 
 
 # --- trace ---
@@ -360,6 +648,8 @@ def copy(tmp_path: Path) -> Path:
         "your_solution/stage4-travel-agent",
         "your_solution/yourProjectCode/src",
         "your_solution/yourProjectCode/scripts",
+        "your_solution/yourProjectCode/demo_cache",
+        "your_solution/yourProjectCode/prompts",
     ):
         shutil.copytree(REPO_ROOT / part, root / part, ignore=skip)
     return root
@@ -434,3 +724,30 @@ def test_a_missing_source_stops_and_keeps_the_old_file(
     assert b"Traceback" not in done.stderr and reason in done.stderr.decode("utf-8")
     assert target.read_text(encoding="utf-8") == "old"
     assert [p.name for p in target.parent.iterdir()] == ["site_data.json"]
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"), [("missing", "s3: the replay"), ("changed", "s3: the replayed plan")]
+)
+def test_a_saved_answer_that_does_not_fit_stops_and_keeps_the_old_file(
+    copy: Path, change: str, reason: str
+) -> None:
+    project = copy / "your_solution" / "yourProjectCode"
+    text = "הפרדה זו מאפשרת לאיתי"
+    [answer] = [
+        path
+        for path in (project / "demo_cache").glob("*.json")
+        if text in path.read_text(encoding="utf-8")
+    ]
+    if change == "missing":
+        answer.unlink()
+    else:
+        saved = answer.read_text(encoding="utf-8")
+        answer.write_text(saved.replace(text, "הפרדה אחרת מאפשרת לאיתי"), encoding="utf-8")
+    target = project / "web" / "data" / "site_data.json"
+    target.parent.mkdir(parents=True)
+    target.write_text("old", encoding="utf-8")
+    done = run_script(copy, copy)
+    assert done.returncode != 0
+    assert b"Traceback" not in done.stderr and reason in done.stderr.decode("utf-8")
+    assert target.read_text(encoding="utf-8") == "old"

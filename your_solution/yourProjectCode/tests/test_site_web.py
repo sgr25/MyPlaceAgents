@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from html.parser import HTMLParser
+from pathlib import Path
 from xml.etree import ElementTree
 
 import pytest
@@ -15,7 +16,7 @@ from tests.conftest import REPO_ROOT
 WEB = REPO_ROOT / "your_solution" / "yourProjectCode" / "web"
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
-    "connect-src 'self'; base-uri 'none'; form-action 'none'"
+    "font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
 )
 FORBIDDEN = {
     "innerHTML": r"\binnerHTML\b",
@@ -51,6 +52,12 @@ class Page(HTMLParser):
             self.inline.append(self._open)
 
 
+def web_files(suffix: str) -> list[Path]:
+    found = sorted(WEB.rglob(f"*.{suffix}"))
+    assert found, suffix
+    return found
+
+
 @pytest.fixture(scope="module")
 def html() -> str:
     return (WEB / "index.html").read_text(encoding="utf-8")
@@ -63,12 +70,29 @@ def page(html: str) -> Page:
 
 @pytest.fixture(scope="module")
 def css() -> str:
-    return (WEB / "styles.css").read_text(encoding="utf-8")
+    return "\n".join(path.read_text(encoding="utf-8") for path in web_files("css"))
 
 
 @pytest.fixture(scope="module")
 def js() -> str:
-    return (WEB / "app.js").read_text(encoding="utf-8")
+    return "\n".join(path.read_text(encoding="utf-8") for path in web_files("js"))
+
+
+def test_the_page_loads_exactly_the_scripts_of_the_site(page: Page) -> None:
+    scripts = [attrs for tag, attrs in page.tags if tag == "script"]
+    assert sorted(s["src"] for s in scripts) == [
+        path.relative_to(WEB).as_posix() for path in web_files("js")
+    ]
+    assert all("defer" in s and "type" not in s for s in scripts)  # classic, not a module
+
+
+def test_the_notice_shows_until_the_data_was_read(page: Page, js: str) -> None:
+    """Also when the browser blocks the script itself, as on `file://`."""
+    by_id = {attrs["id"]: attrs for _, attrs in page.tags if "id" in attrs}
+    assert "hidden" not in by_id["notice"] and "hidden" in by_id["main"]
+    hides = [m.start() for m in re.finditer(r'byId\("notice"\)\.hidden\s*=\s*true', js)]
+    assert len(hides) == 1 and len(re.findall(r'byId\("notice"\)\.(?:hidden|remove)', js)) == 1
+    assert js.index("await response.json()") < hides[0]
 
 
 def test_nothing_turns_text_into_html_or_code(html: str, js: str) -> None:
@@ -110,14 +134,75 @@ def test_resources_are_local_relative_and_exist(page: Page, css: str, js: str) -
     for path in loaded:
         assert not re.match(r"[a-zA-Z][\w+.-]*:|/", path), path
         assert (WEB / path).is_file(), path
-    assert not re.search(r"@import|@font-face|url\(", css)
     assert not re.search(r"https?:|[\"'`]//", js)
+
+
+def css_problems(css: str, folder: Path) -> list[str]:
+    """Anything in a CSS file of this folder that is not a local file under `web/` (SPEC §8)."""
+    problems = re.findall(r"https?:|data:|//|@import|image-set\(", css, re.I)
+    targets = re.findall(r"""url\(\s*(["']?)([^"')]*)\1\s*\)""", css, re.I)
+    if len(targets) != len(re.findall(r"url\(", css, re.I)):
+        problems.append("unreadable url")
+    for _, target in targets:
+        if re.match(r"[a-z][a-z0-9+.-]*:|/", target, re.I) or "\\" in target:
+            problems.append(target)
+            continue
+        path = (folder / target).resolve()
+        if not path.is_relative_to(WEB.resolve()) or not path.is_file():
+            problems.append(target)
+    return problems
+
+
+def test_css_loads_only_local_files() -> None:
+    found = {p.name: css_problems(p.read_text(encoding="utf-8"), p.parent) for p in web_files("css")}
+    assert found == {name: [] for name in found}
+
+
+@pytest.mark.parametrize(
+    "inside",
+    [
+        "url(http://example.com/a.png)",
+        'url("https://example.com/a.woff2")',
+        "URL(HTTPS://example.com/a.png)",
+        "url(//example.com/a.png)",
+        "url(data:image/png;base64,AAAA)",
+        "url(ftp:a.png)",
+        "url(/favicon.svg)",
+        "url(../README.md)",  # exists, but outside `web/`
+        "url(missing.woff2)",
+        "url()",
+        r"url(\66 avicon.svg)",
+        "url('favicon.svg)",
+        'image-set("favicon.svg" 1x)',
+    ],
+)
+def test_css_check_finds_a_problem(inside: str) -> None:
+    assert css_problems(f"a {{ background: {inside}; }}", WEB)
+
+
+def test_css_check_finds_an_import() -> None:
+    assert css_problems('@import "styles.css";', WEB)
+
+
+@pytest.mark.parametrize("target", ["favicon.svg", "'favicon.svg'", '"data/../favicon.svg"'])
+def test_css_check_accepts_a_local_file(target: str) -> None:
+    assert css_problems(f"@font-face {{ font-family: X; src: url({target}); }}", WEB) == []
+    assert css_problems("a { background: url(../favicon.svg); }", WEB / "data") == []
 
 
 def svg_problems(svg: str) -> list[str]:
     """Anything in an SVG that runs code or loads something."""
     problems = re.findall(r"<!DOCTYPE|<!ENTITY|<\?xml-stylesheet", svg, re.I)
-    for node in ElementTree.fromstring(svg).iter():
+    root = ElementTree.fromstring(svg)
+    ids = [node.attrib["id"] for node in root.iter() if "id" in node.attrib]
+
+    def without_own(value: str) -> str:
+        """The value without references to an id that this file defines exactly once."""
+        return re.sub(
+            r"url\(#([\w-]+)\)", lambda m: "" if ids.count(m[1]) == 1 else m[0], value
+        )
+
+    for node in root.iter():
         tag = node.tag.split("}")[-1].lower()
         if tag in {"script", "foreignobject", "style", "a", "image", "use", "iframe"}:
             problems.append(tag)
@@ -125,13 +210,14 @@ def svg_problems(svg: str) -> list[str]:
             name = key.split("}")[-1].lower()
             if name.startswith("on") or name in {"href", "src", "style"}:
                 problems.append(name)
-            if re.search(r"url\(|//|(?:javascript|data):", value, re.I):
+            if re.search(r"url\(|//|(?:javascript|data):", without_own(value), re.I):
                 problems.append(value)
     return problems
 
 
-def test_icon_runs_nothing_and_loads_nothing() -> None:
-    assert svg_problems((WEB / "favicon.svg").read_text(encoding="utf-8")) == []
+def test_svg_files_run_nothing_and_load_nothing() -> None:
+    found = {p.name: svg_problems(p.read_text(encoding="utf-8")) for p in web_files("svg")}
+    assert "favicon.svg" in found and found == {name: [] for name in found}
 
 
 @pytest.mark.parametrize(
@@ -143,10 +229,21 @@ def test_icon_runs_nothing_and_loads_nothing() -> None:
         '<a xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="x"/>',
         '<rect fill="url(https://example.com/a#b)"/>',
         "<style>*{}</style>",
+        '<rect fill="url(#missing)"/>',
+        '<g id="a"/><g id="a"/><rect fill="url(#a)"/>',
+        '<g id="a"/><rect fill="url(other.svg#a)"/>',
+        '<g id="a"/><rect fill="url(#a) url(//example.com/b)"/>',
+        '<g id="a"/><use href="#a"/>',
+        '<rect fill="data:image/png;base64,AAAA"/>',
     ],
 )
-def test_icon_check_finds_a_problem(inside: str) -> None:
+def test_svg_check_finds_a_problem(inside: str) -> None:
     assert svg_problems(f'<svg xmlns="http://www.w3.org/2000/svg">{inside}</svg>')
+
+
+def test_svg_check_accepts_its_own_gradient() -> None:
+    inside = '<linearGradient id="pink"/><path fill="url(#pink)"/>'
+    assert svg_problems(f'<svg xmlns="http://www.w3.org/2000/svg">{inside}</svg>') == []
 
 
 def test_script_and_page_agree_on_ids(page: Page, js: str) -> None:

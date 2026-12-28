@@ -119,6 +119,13 @@
       }
     },
     "activities": {
+      "A-ATH-01": {
+        "name": "האקרופוליס",
+        "category": "culture",
+        "price_pp": 150,
+        "steps": 220,
+        "notes": "טיפוס על מדרגות אבן"
+      },
       "A-ATH-02": {
         "name": "מוזיאון האקרופוליס",
         "category": "culture",
@@ -174,6 +181,13 @@
         "price_pp": 140,
         "steps": 9,
         "notes": ""
+      },
+      "A-ATH-10": {
+        "name": "ארוחת גג עם נוף לאקרופוליס",
+        "category": "food",
+        "price_pp": 200,
+        "steps": 0,
+        "notes": "יש מעלית"
       },
       "A-ETH-01": {
         "name": "שנורקלינג בשמורת חוף האלמוגים",
@@ -746,8 +760,59 @@
               "end": "16:00"
             }
           ],
+          "absences": [
+            {
+              "date": "2027-03-08",
+              "activity_id": "A-ETH-07",
+              "start": "20:30",
+              "traveler_id": "noa",
+              "reason": {
+                "kind": "quiet",
+                "text_he": "חיי לילה — ביקש/ה שקט"
+              }
+            },
+            {
+              "date": "2027-03-09",
+              "activity_id": "A-ETH-03",
+              "start": "09:30",
+              "traveler_id": "dana",
+              "reason": {
+                "kind": "steps",
+                "text_he": "40 מדרגות, המגבלה 10"
+              }
+            },
+            {
+              "date": "2027-03-10",
+              "activity_id": "A-ETH-05",
+              "start": "12:30",
+              "traveler_id": "itai",
+              "reason": {
+                "kind": "diet",
+                "text_he": "אין אפשרות צמחונית"
+              }
+            },
+            {
+              "date": "2027-03-10",
+              "activity_id": "A-ETH-10",
+              "start": "21:00",
+              "traveler_id": "noa",
+              "reason": {
+                "kind": "quiet",
+                "text_he": "חיי לילה — ביקש/ה שקט"
+              }
+            },
+            {
+              "date": "2027-03-11",
+              "activity_id": "A-ETH-09",
+              "start": "12:00",
+              "traveler_id": "itai",
+              "reason": {
+                "kind": "diet",
+                "text_he": "אין אפשרות צמחונית"
+              }
+            }
+          ],
           "budget": {
-            "total": 18605,
             "by_category": {
               "transport": 2800,
               "lodging": 9600,
@@ -755,6 +820,7 @@
               "documents": 0,
               "local_transport": 0
             },
+            "total": 18605,
             "remaining_group_ils": 19395,
             "per_traveler": [
               {
@@ -788,7 +854,8 @@
                 "remaining_ils": null
               }
             ]
-          }
+          },
+          "revisions": []
         }
       ],
       "violated_constraints": [],
@@ -1292,8 +1359,59 @@
               "end": "16:00"
             }
           ],
+          "absences": [
+            {
+              "date": "2027-03-12",
+              "activity_id": "A-ETH-03",
+              "start": "09:30",
+              "traveler_id": "dana",
+              "reason": {
+                "kind": "steps",
+                "text_he": "40 מדרגות, המגבלה 10"
+              }
+            },
+            {
+              "date": "2027-03-13",
+              "activity_id": "A-ETH-07",
+              "start": "20:30",
+              "traveler_id": "noa",
+              "reason": {
+                "kind": "quiet",
+                "text_he": "חיי לילה — ביקש/ה שקט"
+              }
+            },
+            {
+              "date": "2027-03-13",
+              "activity_id": "A-ETH-07",
+              "start": "20:30",
+              "traveler_id": "ran",
+              "reason": {
+                "kind": "budget",
+                "text_he": "הצטרפות הייתה חורגת מהתקרה האישית ב-50 ש\"ח"
+              }
+            },
+            {
+              "date": "2027-03-14",
+              "activity_id": "A-ETH-08",
+              "start": "11:00",
+              "traveler_id": "ran",
+              "reason": {
+                "kind": "budget",
+                "text_he": "הצטרפות הייתה חורגת מהתקרה האישית ב-120 ש\"ח"
+              }
+            },
+            {
+              "date": "2027-03-15",
+              "activity_id": "A-ETH-05",
+              "start": "12:00",
+              "traveler_id": "itai",
+              "reason": {
+                "kind": "diet",
+                "text_he": "אין אפשרות צמחונית"
+              }
+            }
+          ],
           "budget": {
-            "total": 17035,
             "by_category": {
               "transport": 2800,
               "lodging": 9600,
@@ -1301,6 +1419,7 @@
               "documents": 0,
               "local_transport": 0
             },
+            "total": 17035,
             "remaining_group_ils": 465,
             "per_traveler": [
               {
@@ -1334,7 +1453,157 @@
                 "remaining_ils": null
               }
             ]
-          }
+          },
+          "revisions": [
+            {
+              "veto_step": 4,
+              "round_before": 1,
+              "round_after": 2,
+              "reasons": [
+                {
+                  "severity": "HARD_VETO",
+                  "code": "BUDGET_PERSONAL",
+                  "traveler_ids": [
+                    "ran"
+                  ],
+                  "text_he": "העלות האישית של רן חורגת מהתקרה 3200"
+                }
+              ],
+              "before": {
+                "total": 17285,
+                "remaining_group_ils": 215,
+                "per_traveler": [
+                  {
+                    "traveler_id": "noa",
+                    "cost_ils": 3920,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "dana",
+                    "cost_ils": 3315,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "itai",
+                    "cost_ils": 3230,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "ran",
+                    "cost_ils": 3410,
+                    "cap_ils": 3200,
+                    "remaining_ils": -210
+                  },
+                  {
+                    "traveler_id": "yael",
+                    "cost_ils": 3410,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  }
+                ]
+              },
+              "after": {
+                "total": 17035,
+                "remaining_group_ils": 465,
+                "per_traveler": [
+                  {
+                    "traveler_id": "noa",
+                    "cost_ils": 3920,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "dana",
+                    "cost_ils": 3315,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "itai",
+                    "cost_ils": 3230,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "ran",
+                    "cost_ils": 3160,
+                    "cap_ils": 3200,
+                    "remaining_ils": 40
+                  },
+                  {
+                    "traveler_id": "yael",
+                    "cost_ils": 3410,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  }
+                ]
+              },
+              "logistics_changed": false,
+              "changes": [
+                {
+                  "kind": "changed",
+                  "date": "2027-03-13",
+                  "activity_id": "A-ETH-07",
+                  "before": {
+                    "start": "20:30",
+                    "end": "23:30",
+                    "traveler_ids": [
+                      "dana",
+                      "itai",
+                      "ran",
+                      "yael"
+                    ]
+                  },
+                  "after": {
+                    "start": "20:30",
+                    "end": "23:30",
+                    "traveler_ids": [
+                      "dana",
+                      "itai",
+                      "yael"
+                    ]
+                  },
+                  "left": [
+                    "ran"
+                  ],
+                  "joined": []
+                },
+                {
+                  "kind": "changed",
+                  "date": "2027-03-14",
+                  "activity_id": "A-ETH-08",
+                  "before": {
+                    "start": "11:00",
+                    "end": "13:00",
+                    "traveler_ids": [
+                      "noa",
+                      "dana",
+                      "itai",
+                      "ran",
+                      "yael"
+                    ]
+                  },
+                  "after": {
+                    "start": "11:00",
+                    "end": "13:00",
+                    "traveler_ids": [
+                      "noa",
+                      "dana",
+                      "itai",
+                      "yael"
+                    ]
+                  },
+                  "left": [
+                    "ran"
+                  ],
+                  "joined": []
+                }
+              ]
+            }
+          ]
         }
       ],
       "violated_constraints": [],
@@ -1840,8 +2109,139 @@
               "end": "16:00"
             }
           ],
+          "absences": [
+            {
+              "date": "2027-03-22",
+              "activity_id": "A-ETH-07",
+              "start": "20:30",
+              "traveler_id": "noa",
+              "reason": {
+                "kind": "quiet",
+                "text_he": "חיי לילה — ביקש/ה שקט"
+              }
+            },
+            {
+              "date": "2027-03-23",
+              "activity_id": "A-ETH-03",
+              "start": "09:30",
+              "traveler_id": "dana",
+              "reason": {
+                "kind": "steps",
+                "text_he": "40 מדרגות, המגבלה 10"
+              }
+            },
+            {
+              "date": "2027-03-23",
+              "activity_id": "A-ETH-10",
+              "start": "21:00",
+              "traveler_id": "noa",
+              "reason": {
+                "kind": "quiet",
+                "text_he": "חיי לילה — ביקש/ה שקט"
+              }
+            },
+            {
+              "date": "2027-03-24",
+              "activity_id": "A-ETH-05",
+              "start": "12:30",
+              "traveler_id": "itai",
+              "reason": {
+                "kind": "diet",
+                "text_he": "אין אפשרות צמחונית"
+              }
+            },
+            {
+              "date": "2027-03-24",
+              "activity_id": "A-ETH-06",
+              "start": "12:30",
+              "traveler_id": "noa",
+              "reason": {
+                "kind": "parallel",
+                "text_he": "באותו זמן: מסעדת דגים \"הנמל\""
+              }
+            },
+            {
+              "date": "2027-03-24",
+              "activity_id": "A-ETH-06",
+              "start": "12:30",
+              "traveler_id": "dana",
+              "reason": {
+                "kind": "parallel",
+                "text_he": "באותו זמן: מסעדת דגים \"הנמל\""
+              }
+            },
+            {
+              "date": "2027-03-24",
+              "activity_id": "A-ETH-06",
+              "start": "12:30",
+              "traveler_id": "ran",
+              "reason": {
+                "kind": "parallel",
+                "text_he": "באותו זמן: מסעדת דגים \"הנמל\""
+              }
+            },
+            {
+              "date": "2027-03-24",
+              "activity_id": "A-ETH-06",
+              "start": "12:30",
+              "traveler_id": "yael",
+              "reason": {
+                "kind": "parallel",
+                "text_he": "באותו זמן: מסעדת דגים \"הנמל\""
+              }
+            },
+            {
+              "date": "2027-03-25",
+              "activity_id": "A-ETH-08",
+              "start": "11:00",
+              "traveler_id": "noa",
+              "reason": {
+                "kind": "parallel",
+                "text_he": "באותו זמן: המצפה התת-ימי"
+              }
+            },
+            {
+              "date": "2027-03-25",
+              "activity_id": "A-ETH-08",
+              "start": "11:00",
+              "traveler_id": "itai",
+              "reason": {
+                "kind": "parallel",
+                "text_he": "באותו זמן: המצפה התת-ימי"
+              }
+            },
+            {
+              "date": "2027-03-25",
+              "activity_id": "A-ETH-08",
+              "start": "11:00",
+              "traveler_id": "ran",
+              "reason": {
+                "kind": "parallel",
+                "text_he": "באותו זמן: המצפה התת-ימי"
+              }
+            },
+            {
+              "date": "2027-03-25",
+              "activity_id": "A-ETH-08",
+              "start": "11:00",
+              "traveler_id": "yael",
+              "reason": {
+                "kind": "parallel",
+                "text_he": "באותו זמן: המצפה התת-ימי"
+              }
+            },
+            {
+              "date": "2027-03-25",
+              "activity_id": "A-ETH-03",
+              "start": "11:00",
+              "traveler_id": "dana",
+              "reason": {
+                "kind": "steps",
+                "text_he": "40 מדרגות, המגבלה 10"
+              }
+            }
+          ],
           "budget": {
-            "total": 18405,
             "by_category": {
               "transport": 2800,
               "lodging": 9600,
@@ -1849,6 +2249,7 @@
               "documents": 0,
               "local_transport": 0
             },
+            "total": 18405,
             "remaining_group_ils": 11595,
             "per_traveler": [
               {
@@ -1882,7 +2283,8 @@
                 "remaining_ils": null
               }
             ]
-          }
+          },
+          "revisions": []
         }
       ],
       "violated_constraints": [],
@@ -2583,8 +2985,39 @@
               "end": "21:00"
             }
           ],
+          "absences": [
+            {
+              "date": "2027-03-08",
+              "activity_id": "A-ETH-07",
+              "start": "20:30",
+              "traveler_id": "noa",
+              "reason": {
+                "kind": "quiet",
+                "text_he": "חיי לילה — ביקש/ה שקט"
+              }
+            },
+            {
+              "date": "2027-03-10",
+              "activity_id": "A-ETH-03",
+              "start": "09:30",
+              "traveler_id": "dana",
+              "reason": {
+                "kind": "steps",
+                "text_he": "40 מדרגות, המגבלה 10"
+              }
+            },
+            {
+              "date": "2027-03-10",
+              "activity_id": "A-ETH-10",
+              "start": "21:00",
+              "traveler_id": "noa",
+              "reason": {
+                "kind": "quiet",
+                "text_he": "חיי לילה — ביקש/ה שקט"
+              }
+            }
+          ],
           "budget": {
-            "total": 16305,
             "by_category": {
               "transport": 2800,
               "lodging": 9600,
@@ -2592,6 +3025,7 @@
               "documents": 0,
               "local_transport": 0
             },
+            "total": 16305,
             "remaining_group_ils": 695,
             "per_traveler": [
               {
@@ -2625,7 +3059,135 @@
                 "remaining_ils": null
               }
             ]
-          }
+          },
+          "revisions": [
+            {
+              "veto_step": 4,
+              "round_before": 1,
+              "round_after": 2,
+              "reasons": [
+                {
+                  "severity": "HARD_VETO",
+                  "code": "BUDGET_GROUP",
+                  "traveler_ids": [],
+                  "text_he": "העלות 17705 חורגת מתקציב הקבוצה 17000"
+                }
+              ],
+              "before": {
+                "total": 17705,
+                "remaining_group_ils": -705,
+                "per_traveler": [
+                  {
+                    "traveler_id": "noa",
+                    "cost_ils": 3880,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "dana",
+                    "cost_ils": 3385,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "itai",
+                    "cost_ils": 3480,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "ran",
+                    "cost_ils": 3480,
+                    "cap_ils": 4500,
+                    "remaining_ils": 1020
+                  },
+                  {
+                    "traveler_id": "yael",
+                    "cost_ils": 3480,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  }
+                ]
+              },
+              "after": {
+                "total": 16305,
+                "remaining_group_ils": 695,
+                "per_traveler": [
+                  {
+                    "traveler_id": "noa",
+                    "cost_ils": 3600,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "dana",
+                    "cost_ils": 3105,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "itai",
+                    "cost_ils": 3200,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "ran",
+                    "cost_ils": 3200,
+                    "cap_ils": 4500,
+                    "remaining_ils": 1300
+                  },
+                  {
+                    "traveler_id": "yael",
+                    "cost_ils": 3200,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  }
+                ]
+              },
+              "logistics_changed": false,
+              "changes": [
+                {
+                  "kind": "removed",
+                  "date": "2027-03-07",
+                  "activity_id": "A-ETH-06",
+                  "before": {
+                    "start": "12:30",
+                    "end": "14:00",
+                    "traveler_ids": [
+                      "noa",
+                      "dana",
+                      "itai",
+                      "ran",
+                      "yael"
+                    ]
+                  },
+                  "after": null,
+                  "left": [],
+                  "joined": []
+                },
+                {
+                  "kind": "removed",
+                  "date": "2027-03-11",
+                  "activity_id": "A-ETH-06",
+                  "before": {
+                    "start": "12:00",
+                    "end": "13:30",
+                    "traveler_ids": [
+                      "noa",
+                      "dana",
+                      "itai",
+                      "ran",
+                      "yael"
+                    ]
+                  },
+                  "after": null,
+                  "left": [],
+                  "joined": []
+                }
+              ]
+            }
+          ]
         },
         {
           "relaxes": [
@@ -2882,8 +3444,39 @@
               "end": null
             }
           ],
+          "absences": [
+            {
+              "date": "2027-03-07",
+              "activity_id": "A-LON-08",
+              "start": "21:00",
+              "traveler_id": "noa",
+              "reason": {
+                "kind": "quiet",
+                "text_he": "חיי לילה — ביקש/ה שקט"
+              }
+            },
+            {
+              "date": "2027-03-07",
+              "activity_id": "A-LON-08",
+              "start": "21:00",
+              "traveler_id": "dana",
+              "reason": {
+                "kind": "steps",
+                "text_he": "14 מדרגות, המגבלה 10"
+              }
+            },
+            {
+              "date": "2027-03-09",
+              "activity_id": "A-LON-03",
+              "start": "14:00",
+              "traveler_id": "dana",
+              "reason": {
+                "kind": "steps",
+                "text_he": "60 מדרגות, המגבלה 10"
+              }
+            }
+          ],
           "budget": {
-            "total": 25110,
             "by_category": {
               "transport": 13500,
               "lodging": 6560,
@@ -2891,6 +3484,7 @@
               "documents": 375,
               "local_transport": 1750
             },
+            "total": 25110,
             "remaining_group_ils": -8110,
             "per_traveler": [
               {
@@ -2924,7 +3518,8 @@
                 "remaining_ils": null
               }
             ]
-          }
+          },
+          "revisions": []
         },
         {
           "relaxes": [
@@ -3170,8 +3765,139 @@
               "end": "15:30"
             }
           ],
+          "absences": [
+            {
+              "date": "2027-03-07",
+              "activity_id": "A-ATH-07",
+              "start": "13:30",
+              "traveler_id": "itai",
+              "reason": {
+                "kind": "diet",
+                "text_he": "אין אפשרות צמחונית"
+              }
+            },
+            {
+              "date": "2027-03-08",
+              "activity_id": "A-ATH-08",
+              "start": "20:30",
+              "traveler_id": "noa",
+              "reason": {
+                "kind": "quiet",
+                "text_he": "חיי לילה — ביקש/ה שקט"
+              }
+            },
+            {
+              "date": "2027-03-09",
+              "activity_id": "A-ATH-03",
+              "start": "10:30",
+              "traveler_id": "dana",
+              "reason": {
+                "kind": "steps",
+                "text_he": "14 מדרגות, המגבלה 10"
+              }
+            },
+            {
+              "date": "2027-03-09",
+              "activity_id": "A-ATH-09",
+              "start": "14:00",
+              "traveler_id": "noa",
+              "reason": {
+                "kind": "other_day",
+                "text_he": "משתתפ/ת בפעילות הזאת ב-11.3"
+              }
+            },
+            {
+              "date": "2027-03-09",
+              "activity_id": "A-ATH-09",
+              "start": "14:00",
+              "traveler_id": "itai",
+              "reason": {
+                "kind": "other_day",
+                "text_he": "משתתפ/ת בפעילות הזאת ב-11.3"
+              }
+            },
+            {
+              "date": "2027-03-09",
+              "activity_id": "A-ATH-09",
+              "start": "14:00",
+              "traveler_id": "ran",
+              "reason": {
+                "kind": "other_day",
+                "text_he": "משתתפ/ת בפעילות הזאת ב-11.3"
+              }
+            },
+            {
+              "date": "2027-03-09",
+              "activity_id": "A-ATH-09",
+              "start": "14:00",
+              "traveler_id": "yael",
+              "reason": {
+                "kind": "other_day",
+                "text_he": "משתתפ/ת בפעילות הזאת ב-11.3"
+              }
+            },
+            {
+              "date": "2027-03-10",
+              "activity_id": "A-ATH-05",
+              "start": "10:30",
+              "traveler_id": "dana",
+              "reason": {
+                "kind": "steps",
+                "text_he": "34 מדרגות, המגבלה 10"
+              }
+            },
+            {
+              "date": "2027-03-10",
+              "activity_id": "A-ATH-06",
+              "start": "13:00",
+              "traveler_id": "noa",
+              "reason": {
+                "kind": "parallel",
+                "text_he": "באותו זמן: מקדש פוסידון בסאוניון"
+              }
+            },
+            {
+              "date": "2027-03-10",
+              "activity_id": "A-ATH-06",
+              "start": "13:00",
+              "traveler_id": "itai",
+              "reason": {
+                "kind": "parallel",
+                "text_he": "באותו זמן: מקדש פוסידון בסאוניון"
+              }
+            },
+            {
+              "date": "2027-03-10",
+              "activity_id": "A-ATH-06",
+              "start": "13:00",
+              "traveler_id": "ran",
+              "reason": {
+                "kind": "parallel",
+                "text_he": "באותו זמן: מקדש פוסידון בסאוניון"
+              }
+            },
+            {
+              "date": "2027-03-10",
+              "activity_id": "A-ATH-06",
+              "start": "13:00",
+              "traveler_id": "yael",
+              "reason": {
+                "kind": "parallel",
+                "text_he": "באותו זמן: מקדש פוסידון בסאוניון"
+              }
+            },
+            {
+              "date": "2027-03-11",
+              "activity_id": "A-ATH-09",
+              "start": "11:00",
+              "traveler_id": "dana",
+              "reason": {
+                "kind": "other_day",
+                "text_he": "משתתפ/ת בפעילות הזאת ב-9.3"
+              }
+            }
+          ],
           "budget": {
-            "total": 16640,
             "by_category": {
               "transport": 6750,
               "lodging": 6160,
@@ -3179,6 +3905,7 @@
               "documents": 0,
               "local_transport": 625
             },
+            "total": 16640,
             "remaining_group_ils": 360,
             "per_traveler": [
               {
@@ -3212,7 +3939,200 @@
                 "remaining_ils": null
               }
             ]
-          }
+          },
+          "revisions": [
+            {
+              "veto_step": 13,
+              "round_before": 1,
+              "round_after": 2,
+              "reasons": [
+                {
+                  "severity": "HARD_VETO",
+                  "code": "BUDGET_GROUP",
+                  "traveler_ids": [],
+                  "text_he": "העלות 17640 חורגת מתקציב הקבוצה 17000"
+                }
+              ],
+              "before": {
+                "total": 17640,
+                "remaining_group_ils": -640,
+                "per_traveler": [
+                  {
+                    "traveler_id": "noa",
+                    "cost_ils": 3360,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "dana",
+                    "cost_ils": 3900,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "itai",
+                    "cost_ils": 3460,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "ran",
+                    "cost_ils": 3460,
+                    "cap_ils": 4500,
+                    "remaining_ils": 1040
+                  },
+                  {
+                    "traveler_id": "yael",
+                    "cost_ils": 3460,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  }
+                ]
+              },
+              "after": {
+                "total": 16640,
+                "remaining_group_ils": 360,
+                "per_traveler": [
+                  {
+                    "traveler_id": "noa",
+                    "cost_ils": 3160,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "dana",
+                    "cost_ils": 3810,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "itai",
+                    "cost_ils": 3150,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  },
+                  {
+                    "traveler_id": "ran",
+                    "cost_ils": 3260,
+                    "cap_ils": 4500,
+                    "remaining_ils": 1240
+                  },
+                  {
+                    "traveler_id": "yael",
+                    "cost_ils": 3260,
+                    "cap_ils": null,
+                    "remaining_ils": null
+                  }
+                ]
+              },
+              "logistics_changed": false,
+              "changes": [
+                {
+                  "kind": "removed",
+                  "date": "2027-03-07",
+                  "activity_id": "A-ATH-06",
+                  "before": {
+                    "start": "13:30",
+                    "end": "15:00",
+                    "traveler_ids": [
+                      "noa",
+                      "dana",
+                      "itai",
+                      "ran",
+                      "yael"
+                    ]
+                  },
+                  "after": null,
+                  "left": [],
+                  "joined": []
+                },
+                {
+                  "kind": "added",
+                  "date": "2027-03-07",
+                  "activity_id": "A-ATH-07",
+                  "before": null,
+                  "after": {
+                    "start": "13:30",
+                    "end": "14:30",
+                    "traveler_ids": [
+                      "noa",
+                      "dana",
+                      "ran",
+                      "yael"
+                    ]
+                  },
+                  "left": [],
+                  "joined": []
+                },
+                {
+                  "kind": "removed",
+                  "date": "2027-03-09",
+                  "activity_id": "A-ATH-01",
+                  "before": {
+                    "start": "10:30",
+                    "end": "13:30",
+                    "traveler_ids": [
+                      "noa",
+                      "itai",
+                      "ran",
+                      "yael"
+                    ]
+                  },
+                  "after": null,
+                  "left": [],
+                  "joined": []
+                },
+                {
+                  "kind": "added",
+                  "date": "2027-03-09",
+                  "activity_id": "A-ATH-03",
+                  "before": null,
+                  "after": {
+                    "start": "10:30",
+                    "end": "13:00",
+                    "traveler_ids": [
+                      "noa",
+                      "itai",
+                      "ran",
+                      "yael"
+                    ]
+                  },
+                  "left": [],
+                  "joined": []
+                },
+                {
+                  "kind": "added",
+                  "date": "2027-03-10",
+                  "activity_id": "A-ATH-06",
+                  "before": null,
+                  "after": {
+                    "start": "13:00",
+                    "end": "14:30",
+                    "traveler_ids": [
+                      "dana"
+                    ]
+                  },
+                  "left": [],
+                  "joined": []
+                },
+                {
+                  "kind": "removed",
+                  "date": "2027-03-10",
+                  "activity_id": "A-ATH-10",
+                  "before": {
+                    "start": "19:00",
+                    "end": "20:30",
+                    "traveler_ids": [
+                      "dana"
+                    ]
+                  },
+                  "after": null,
+                  "left": [],
+                  "joined": []
+                }
+              ]
+            }
+          ]
         }
       ],
       "violated_constraints": [
