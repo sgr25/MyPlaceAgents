@@ -2,6 +2,7 @@
 
 - **מה בנינו:** צוות סוכנים שמתכנן טיול של 5 ימים לחמישה אנשים מתוך קטלוג סגור. מודל השפה מציע, וקוד מחשב כל סכום ובודק כל כלל קשיח.
 - **לראות את הצוות עובד, בלי להתקין:** [חדר הבקרה](https://sgr25.github.io/MyPlaceAgents/), הקלטה של ההרצות שהוגשו, צעד אחר צעד.
+- **המחברת:** [PlaceAgents_Showcase.ipynb](your_solution/PlaceAgents_Showcase.ipynb), סיכום הפתרון, ההחלטות והתוצאות, עם פלטים שמורים.
 - **כלי ומודל:** Python 3.11+, `google-genai` ו-Pydantic, בלי framework של סוכנים. המודל: `gemini-3.8-flash`.
 - **התקנה:** `pip install -e "your_solution/yourProjectCode[dev]"`, ואז `cd your_solution/yourProjectCode`.
 - **הרצה, בלי מפתח ובלי רשת:** **`python -m src.cli run --demo`** מריץ את כל הצוות על ארבעת התרחישים מתשובות מודל שמורות, וכותב ל-`.runs/demo` את אותן תוצאות שהוגשו.
